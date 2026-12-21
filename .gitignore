@@ -7,3 +7,5 @@ target/
 .vercel
 *.log
 scratch-*
+*.exe
+*.tgz
