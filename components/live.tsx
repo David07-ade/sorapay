@@ -60,7 +60,7 @@ export function Live() {
     const mine = ++token.current, alive = () => mine === token.current;
     setPhase("running");
     setError("");
-    let idle = 0, state: VaultState | null = null, purses: Wallets = {};
+    let idle = 0, hiccups = 0, state: VaultState | null = null, purses: Wallets = {};
     try {
       const r = run.current!;
       if (!r.opened) {
@@ -83,7 +83,16 @@ export function Live() {
         const next = state ? plan(state, purses).find((a) => a.kind !== "ask") : undefined;
         const quiet = next?.kind === "wait" && !burn.current;
         if (!quiet) setNow(doing(next, name, Boolean(burn.current)));
-        const out: { done: Done; vault: VaultState; wallets: Wallets } = await api("/api/step", { vault: r.vault, session: r.session, burn: burn.current });
+        let out: { done: Done; vault: VaultState; wallets: Wallets };
+        try {
+          out = await api("/api/step", { vault: r.vault, session: r.session, burn: burn.current });
+          hiccups = 0;
+        } catch (e) {
+          // Ask again quietly, except when money may have just left Arc: then let the visitor decide.
+          if (!alive() || ++hiccups > 2 || (!burn.current && (!next || next.kind === "bring"))) throw e;
+          await new Promise((f) => setTimeout(f, 2500));
+          continue;
+        }
         if (!alive()) return;
         list.current = out.vault.workers.map((w) => w.address);
         report(out.done);

@@ -2,11 +2,13 @@
 // scripts, so nothing here may touch a stored secret.
 import { Account, Address, Asset, Horizon, Keypair, Networks, Operation, StrKey, type Transaction, TransactionBuilder, hash as sha256, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { USDC_ISSUER } from "./cctp.ts";
+import { patient, patiently } from "./patient.ts";
 
 export const PASSPHRASE = Networks.TESTNET;
 export const USDC = new Asset("USDC", USDC_ISSUER);
 export const USDC_CONTRACT = USDC.contractId(PASSPHRASE);
-export const soroban = new rpc.Server("https://soroban-testnet.stellar.org");
+// Sending is safe to repeat: the same signed transaction can only ever be carried out once.
+export const soroban = patient(new rpc.Server("https://soroban-testnet.stellar.org"), ["simulateTransaction", "getAccount", "sendTransaction", "getTransaction", "getContractWasmByContractId"]);
 export const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
 export const txUrl = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 export const contractUrl = (id: string) => `https://stellar.expert/explorer/testnet/contract/${id}`;
@@ -55,7 +57,7 @@ const contractCode = (text: string) => {
 
 /** The blockchain's own clock, in seconds. A computer's clock can be a minute or more off. */
 export async function ledgerTime(): Promise<number> {
-  return Date.parse((await horizon.ledgers().order("desc").limit(1).call()).records[0].closed_at) / 1000;
+  return Date.parse((await patiently(() => horizon.ledgers().order("desc").limit(1).call())).records[0].closed_at) / 1000;
 }
 
 /** Nothing SoraPay does should cost more than 2 XLM in fees. Anything above this is a bug, not a price. */
@@ -156,7 +158,7 @@ export async function readVault(id: string): Promise<VaultState> {
 /** Can this wallet hold the payroll dollar? "missing" means the account does not exist yet. */
 export async function walletStatus(address: string): Promise<"ready" | "not-approved" | "missing"> {
   try {
-    const account = await horizon.loadAccount(address);
+    const account = await patiently(() => horizon.loadAccount(address));
     const line = account.balances.find((b) => "asset_issuer" in b && b.asset_issuer === USDC_ISSUER && b.asset_code === "USDC");
     return line ? "ready" : "not-approved";
   } catch (e) {

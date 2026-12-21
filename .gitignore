@@ -1,13 +1,14 @@
 node_modules/
-.env*
-!.env.example
 .data/
 target/
 .next/
-.vercel
 *.log
 scratch-*
 *.exe
 *.tgz
 *.tsbuildinfo
 .playwright-mcp/
+
+.vercel
+.env*
+!.env.example
