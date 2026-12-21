@@ -46,7 +46,7 @@ await Promise.all([approveUsdc(ada), approveUsdc(ben)]); // Chi is deliberately 
 
 const sac = usdc.contractId(Networks.TESTNET);
 const upload = await send(owner, Operation.uploadContractWasm({ wasm }));
-const first = (await ledgerTime()) + 75; // payday in 75 seconds, then monthly
+const first = (await ledgerTime()) + 120; // payday in two minutes, after the rehearsal, then monthly
 const deploy = await send(owner, Operation.createCustomContract({
   address: new Address(owner.publicKey()), wasmHash: createHash("sha256").update(wasm).digest(),
   constructorArgs: [addr(owner), addr(agent), addr(sac), u64(first), u64(30 * 86400)],
