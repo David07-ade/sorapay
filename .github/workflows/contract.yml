@@ -1,0 +1,38 @@
+# Tests and builds the payroll contract on every change to it, then publishes the compiled file and
+# Cargo.lock to the `contract-build` branch, so anyone can compare what is deployed with this source.
+name: contract
+on:
+  push:
+    branches: [main]
+    paths: ["contracts/**", ".github/workflows/contract.yml"]
+permissions:
+  contents: write
+concurrency: contract
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component clippy --target wasm32v1-none && rustup default stable
+      - name: Test
+        working-directory: contracts
+        run: cargo test
+      - name: Lint
+        working-directory: contracts
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Build
+        working-directory: contracts
+        run: cargo build --release --target wasm32v1-none -p sorapay-payroll
+      - name: Publish the compiled contract
+        run: |
+          mkdir out
+          cp contracts/target/wasm32v1-none/release/sorapay_payroll.wasm contracts/Cargo.lock out/
+          cd out
+          sha256sum sorapay_payroll.wasm | tee SHA256SUMS
+          echo "Built from ${GITHUB_SHA}" > SOURCE
+          git init -q -b contract-build
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "Contract built from ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" contract-build
