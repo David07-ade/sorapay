@@ -120,20 +120,30 @@ export type VaultState = {
   now: number; nextPayday: number; paydaysPassed: number; available: bigint; owed: bigint; workers: WorkerState[];
 };
 
+type Terms = Pick<VaultState, "id" | "owner" | "agent" | "paused" | "firstPayday" | "interval" | "now" | "nextPayday" | "workers">;
+/**
+ * Work out what is owed and what is free from one agreed moment. The contract has its own `owed` and
+ * `available`, but asking for them separately can catch the vault half before and half after payday,
+ * which once made the agent bring money it didn't need.
+ */
+export function settle(terms: Terms, balance: bigint): VaultState {
+  const paydaysPassed = Math.round((terms.nextPayday - terms.firstPayday) / terms.interval);
+  const owed = terms.workers.reduce((sum, w) => sum + w.waiting + w.pay * BigInt(Math.max(0, paydaysPassed - w.nextDue)), 0n);
+  return { ...terms, paydaysPassed, owed, available: balance - owed };
+}
+
 export async function readVault(id: string): Promise<VaultState> {
-  type Config = { owner: string; agent: string; paused: boolean; first_payday: bigint; interval: bigint };
+  type Config = { owner: string; agent: string; token: string; paused: boolean; first_payday: bigint; interval: bigint };
   type Raw = { pay: bigint; next_due: number; waiting: bigint; rehearsed: number; ready: boolean };
-  const [config, list, available, owed, nextPayday, now] = await Promise.all([
-    view<Config>(id, "config"), view<string[]>(id, "workers"), view<bigint>(id, "available"), view<bigint>(id, "owed"), view<bigint>(id, "next_payday"), ledgerTime(),
+  const [config, list, nextPayday, now] = await Promise.all([view<Config>(id, "config"), view<string[]>(id, "workers"), view<bigint>(id, "next_payday"), ledgerTime()]);
+  const [balance, workers] = await Promise.all([
+    view<bigint>(config.token, "balance", [arg.address(id)]),
+    Promise.all(list.map(async (address) => {
+      const w = await view<Raw>(id, "worker", [arg.address(address)]);
+      return { address, pay: w.pay, nextDue: w.next_due, waiting: w.waiting, rehearsed: w.rehearsed, ready: w.ready };
+    })),
   ]);
-  const workers = await Promise.all(list.map(async (address) => {
-    const w = await view<Raw>(id, "worker", [arg.address(address)]);
-    return { address, pay: w.pay, nextDue: w.next_due, waiting: w.waiting, rehearsed: w.rehearsed, ready: w.ready };
-  }));
-  const firstPayday = Number(config.first_payday), interval = Number(config.interval);
-  // Derived from next_payday, so it can never disagree with the contract about the same moment.
-  const paydaysPassed = Math.round((Number(nextPayday) - firstPayday) / interval);
-  return { id, owner: config.owner, agent: config.agent, paused: config.paused, firstPayday, interval, now, nextPayday: Number(nextPayday), paydaysPassed, available, owed, workers };
+  return settle({ id, owner: config.owner, agent: config.agent, paused: config.paused, firstPayday: Number(config.first_payday), interval: Number(config.interval), now, nextPayday: Number(nextPayday), workers }, balance);
 }
 
 /** Can this wallet hold the payroll dollar? "missing" means the account does not exist yet. */
@@ -154,6 +164,9 @@ export function dollars(units: bigint): string {
   const cents = (n % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "").padEnd(2, "0");
   return `${sign}${(n / 10_000_000n).toLocaleString("en-US")}.${cents}`;
 }
+
+/** Dollars and cents, rounded down, for totals where a fraction of a cent is only noise. */
+export const cents = (units: bigint) => dollars((units / 100_000n) * 100_000n);
 
 /** Typed dollars as seven-decimal units, or null if it isn't a plain positive amount. */
 export function parseDollars(text: string): bigint | null {

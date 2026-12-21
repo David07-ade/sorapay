@@ -1,14 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { plan, shortfall, REHEARSE_WITHIN, type Wallets } from "../lib/plan.ts";
-import { dollars, parseDollars, type VaultState, type WorkerState } from "../lib/chain.ts";
+import { cents, dollars, parseDollars, settle, type VaultState, type WorkerState } from "../lib/chain.ts";
 
 const D = 10_000_000n, MONTH = 30 * 86_400, FIRST = 2_000_000;
 const worker = (address: string, change: Partial<WorkerState> = {}): WorkerState => ({ address, pay: 100n * D, nextDue: 0, waiting: 0n, rehearsed: 0, ready: false, ...change });
 function vault(now: number, workers: WorkerState[], balance: bigint, change: Partial<VaultState> = {}): VaultState {
-  const paydaysPassed = now < FIRST ? 0 : Math.floor((now - FIRST) / MONTH) + 1;
-  const owed = workers.reduce((s, w) => s + w.waiting + w.pay * BigInt(Math.max(0, paydaysPassed - w.nextDue)), 0n);
-  return { id: "C", owner: "O", agent: "A", paused: false, firstPayday: FIRST, interval: MONTH, now, nextPayday: FIRST + paydaysPassed * MONTH, paydaysPassed, owed, available: balance - owed, workers, ...change };
+  const passed = now < FIRST ? 0 : Math.floor((now - FIRST) / MONTH) + 1;
+  return { ...settle({ id: "C", owner: "O", agent: "A", paused: false, firstPayday: FIRST, interval: MONTH, now, nextPayday: FIRST + passed * MONTH, workers }, balance), ...change };
 }
 const ready = (...names: string[]): Wallets => Object.fromEntries(names.map((n) => [n, "ready"]));
 const kinds = (v: VaultState, w: Wallets) => plan(v, w).map((a) => ("worker" in a ? `${a.kind} ${a.worker}` : a.kind));
@@ -65,6 +64,20 @@ test("paused: waiting pay is still delivered, and nothing else is done", () => {
   assert.deepEqual(kinds(v, ready("ada", "ben")), ["release ben", "paused"]);
 });
 
+test("at the very moment payday arrives, a full vault pays and doesn't bring more money", () => {
+  const w = [worker("ada", { rehearsed: 1, ready: true }), worker("ben", { rehearsed: 1, ready: true })];
+  assert.deepEqual(kinds(vault(FIRST, w, 200n * D), ready("ada", "ben")), ["pay ada", "pay ben"]);
+  // Even if the clock was read a second before and the payday count a second after.
+  assert.ok(!plan({ ...vault(FIRST, w, 200n * D), now: FIRST - 1 }, ready("ada", "ben")).some((a) => a.kind === "bring"));
+});
+
+test("what is owed matches the contract's own example: two missed paydays, then one paid", () => {
+  const people = [worker("ada"), worker("ben", { pay: 200n * D })];
+  assert.equal(vault(FIRST + MONTH, people, 1000n * D).owed, 600n * D);
+  assert.equal(vault(FIRST + MONTH, people, 1000n * D).available, 400n * D);
+  assert.equal(vault(FIRST + MONTH, [{ ...people[0], nextDue: 1 }, people[1]], 500n * D).owed, 500n * D);
+});
+
 test("an empty payroll just waits", () => assert.deepEqual(kinds(vault(FIRST - 60, [], 0n), {}), ["wait"]));
 
 test("dollars are read and written exactly", () => {
@@ -74,4 +87,5 @@ test("dollars are read and written exactly", () => {
   assert.equal(dollars(12_505_000_000n), "1,250.50");
   assert.equal(dollars(-2_000_000n), "-0.20");
   assert.equal(dollars(1n), "0.0000001");
+  assert.equal(cents(1_610_000n), "0.16");
 });
