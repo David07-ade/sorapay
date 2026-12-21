@@ -19,7 +19,7 @@ pub const TEST_AMOUNT: i128 = 100_000;
 pub const MAX_WORKERS: u32 = 50;
 
 const DAY: u32 = 17_280; // ledgers, at about 5 seconds each
-const KEEP: u32 = 120 * DAY; // how long stored data is kept alive after each use
+const KEEP: u32 = 45 * DAY; // how long stored data is kept alive after each use: past a monthly payday
 
 #[contracterror]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -251,7 +251,10 @@ impl Payroll {
     }
 
     pub fn config(env: Env) -> Config {
-        env.storage().instance().extend_ttl(KEEP / 2, KEEP);
+        // Only this vault's own data. `instance().extend_ttl` would also renew the program's code, which
+        // every vault shares and which costs hundreds of times more: whoever deploys it renews that.
+        let vault = env.current_contract_address();
+        env.deployer().extend_ttl_for_contract_instance(vault, KEEP / 2, KEEP);
         env.storage().instance().get(&Key::Config).unwrap()
     }
 

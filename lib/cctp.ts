@@ -72,3 +72,12 @@ export function checkBurn(burn: Burn, treasury: string): string[] {
 
 /** CCTP counts 6 decimals; Stellar USDC has 7. */
 export const toStellarUnits = (sixDecimals: bigint) => sixDecimals * 10n;
+
+/**
+ * Who a finished CCTP message pays. Hook data starts 376 bytes in: a 148-byte message header, then a
+ * 228-byte burn message.
+ */
+export function messageRecipient(message: string): string | null {
+  const start = 2 + 376 * 2;
+  return message.length > start ? decodeHook(`0x${message.slice(start)}`) : null;
+}

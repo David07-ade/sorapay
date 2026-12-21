@@ -1,6 +1,6 @@
 // Talking to Stellar testnet: reading a vault and calling it. Used by the server, the browser and the
 // scripts, so nothing here may touch a stored secret.
-import { Account, Address, Asset, Horizon, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, scValToNative, type xdr } from "@stellar/stellar-sdk";
+import { Account, Address, Asset, Horizon, Keypair, Networks, Operation, StrKey, TransactionBuilder, hash as sha256, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { USDC_ISSUER } from "./cctp.ts";
 
 export const PASSPHRASE = Networks.TESTNET;
@@ -58,12 +58,15 @@ export async function ledgerTime(): Promise<number> {
   return Date.parse((await horizon.ledgers().order("desc").limit(1).call()).records[0].closed_at) / 1000;
 }
 
+/** Nothing SoraPay does should cost more than 2 XLM in fees. Anything above this is a bug, not a price. */
+export const MAX_FEE = 20_000_000;
+
 type Op = xdr.Operation;
 /**
  * Simulate, sign and send one contract operation. A refusal by the contract becomes `Refused`.
  * Two requests can race for the same account's sequence number, so that one case is retried.
  */
-export async function sendOp(signer: Keypair, op: Op): Promise<{ hash: string; value: unknown }> {
+export async function sendOp(signer: Keypair, op: Op, maxFee = MAX_FEE): Promise<{ hash: string; value: unknown }> {
   for (let attempt = 1; ; attempt++) {
     const tx = new TransactionBuilder(await soroban.getAccount(signer.publicKey()), { fee: "200000", networkPassphrase: PASSPHRASE }).addOperation(op).setTimeout(90).build();
     const sim = await soroban.simulateTransaction(tx);
@@ -72,20 +75,31 @@ export async function sendOp(signer: Keypair, op: Op): Promise<{ hash: string; v
       if (code !== null) throw new Refused(code);
       throw new Error("Stellar could not run this: " + sim.error.slice(0, 200));
     }
+    if (Number(sim.minResourceFee) > maxFee) throw new Error(`This would cost ${(Number(sim.minResourceFee) / 1e7).toFixed(1)} XLM in fees, which is far too much, so it wasn't sent.`);
     const ready = rpc.assembleTransaction(tx, sim).build();
     ready.sign(signer);
     const sent = await soroban.sendTransaction(ready);
-    if (sent.status === "TRY_AGAIN_LATER" || (sent.status === "ERROR" && sent.errorResult?.result().switch().name === "txBadSeq")) {
+    if (sent.status === "TRY_AGAIN_LATER" || (sent.status === "ERROR" && sent.errorResult?.result.type === "txBadSeq")) {
       if (attempt >= 4) throw new Error("Stellar is busy. Try again in a moment.");
       await new Promise((r) => setTimeout(r, 1000 * attempt + Math.random() * 1500));
       continue;
     }
-    if (sent.status === "ERROR") throw new Error("Stellar rejected the transaction.");
+    if (sent.status === "ERROR") throw new Error(`Stellar rejected the transaction (${sent.errorResult?.result.type ?? "no reason given"}).`);
     const done = await soroban.pollTransaction(sent.hash, { attempts: 45, sleepStrategy: () => 1000 });
     if (done.status === "SUCCESS") return { hash: sent.hash, value: done.returnValue ? scValToNative(done.returnValue) : undefined };
     if (done.status === "FAILED") throw new Refused(null, sent.hash);
     throw new Error(`Stellar hasn't confirmed ${sent.hash} yet.`);
   }
+}
+
+/** Send a finished, signed transaction and wait for it. Resolves to "clash" if its number was taken. */
+export async function submit(tx: Parameters<typeof soroban.sendTransaction>[0]): Promise<string> {
+  const sent = await soroban.sendTransaction(tx);
+  if (sent.status === "TRY_AGAIN_LATER" || (sent.status === "ERROR" && sent.errorResult?.result.type === "txBadSeq")) return "clash";
+  if (sent.status === "ERROR") throw new Error(`Stellar rejected the transaction (${sent.errorResult?.result.type ?? "no reason given"}).`);
+  const done = await soroban.pollTransaction(sent.hash, { attempts: 45, sleepStrategy: () => 1000 });
+  if (done.status === "SUCCESS") return sent.hash;
+  throw new Error(done.status === "FAILED" ? "Stellar could not carry out the transaction." : `Stellar hasn't confirmed ${sent.hash} yet.`);
 }
 
 export const call = (signer: Keypair, contract: string, fn: string, args: xdr.ScVal[] = []) =>
@@ -147,4 +161,13 @@ export function parseDollars(text: string): bigint | null {
   if (!m) return null;
   const units = BigInt(m[1]) * 10_000_000n + BigInt((m[2] ?? "").padEnd(7, "0"));
   return units > 0n ? units : null;
+}
+
+/** The address a contract will have, known before it is created. */
+export function contractAddress(deployer: string, salt: Uint8Array): string {
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(new xdr.HashIdPreimageContractId({
+    networkId: sha256(Buffer.from(PASSPHRASE)),
+    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(new xdr.ContractIdPreimageFromAddress({ address: new Address(deployer).toScAddress(), salt: Buffer.from(salt) })),
+  }));
+  return StrKey.encodeContract(sha256(preimage.toXDR()));
 }
