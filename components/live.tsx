@@ -49,7 +49,7 @@ export function Live() {
     const a = d.action;
     if (d.error) return say(`The contract refused: ${d.error}`, d.hash, undefined, true);
     if (d.pending && burn.current !== d.pending) return say("Money left Arc.", undefined, `https://explorer.testnet.arc.io/tx/${d.pending}`);
-    if (!d.hash) return;
+    if (!d.hash && !d.landed) return;
     if (a.kind === "bring") say(d.from ? "Money landed in the vault on Stellar." : "The free Arc money has run out, so the vault was filled from Stellar.", d.hash);
     if (a.kind === "rehearse") say(d.delivered ? `${name(a.worker)} received a test cent.` : `${name(a.worker)}'s wallet can't receive dollars yet.`, d.hash, undefined, !d.delivered);
     if (a.kind === "pay") say(d.delivered ? `${name(a.worker)} was paid $${dollars(a.amount)}.` : `${name(a.worker)}'s $${dollars(a.amount)} was set aside, because the wallet still can't receive it.`, d.hash, undefined, !d.delivered);

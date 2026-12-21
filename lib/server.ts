@@ -101,7 +101,7 @@ export async function walletsOf(v: VaultState): Promise<Wallets> {
   return Object.fromEntries(await Promise.all(v.workers.map(async (w) => [w.address, await walletStatus(w.address)] as const)));
 }
 
-export type Done = { action: Action; hash?: string; from?: string; delivered?: boolean; pending?: string; error?: string };
+export type Done = { action: Action; hash?: string; from?: string; landed?: boolean; delivered?: boolean; pending?: string; error?: string };
 /** The most one vault may draw from the shared test money at a time: half a test dollar. */
 export const BRING_LIMIT = 5_000_000n;
 
@@ -120,7 +120,7 @@ export async function act(v: VaultState, action: Action, signer: Keypair, burn?:
     case "bring": {
       if (burn) {
         const signed = await attestation(burn as `0x${string}`, v.id, 20_000);
-        return signed ? { action, from: burn, hash: await finishOnStellar(signer, signed) } : { action, pending: burn };
+        return signed ? { action, from: burn, landed: true, hash: (await finishOnStellar(signer, signed)) ?? undefined } : { action, pending: burn };
       }
       if (action.amount > BRING_LIMIT) return { action, error: "This vault needs more than the shared test money allows. Send it test USDC directly." };
       // Arc counts six decimals to Stellar's seven, so round up, and add what Circle may charge.
@@ -151,7 +151,7 @@ export async function step(id: string, session?: string, burn?: string): Promise
     if (!(e instanceof Refused)) throw e;
     done = { action: next, error: e.message, hash: e.hash ?? undefined };
   }
-  const after = done.hash ? await readVault(id) : v;
+  const after = done.hash || done.landed ? await readVault(id) : v;
   return { done, vault: after, wallets };
 }
 

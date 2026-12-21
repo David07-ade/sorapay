@@ -4,7 +4,7 @@ import { createPublicClient, createWalletClient, erc20Abi, http, parseAbi, type 
 import { privateKeyToAccount } from "viem/accounts";
 import { arcTestnet } from "viem/chains";
 import { ARC_DOMAIN, ARC_MESSENGER, ARC_USDC, FORWARDER, buildBurn, checkBurn, messageRecipient } from "./cctp.ts";
-import { sendOp } from "./chain.ts";
+import { Refused, sendOp } from "./chain.ts";
 
 const MESSENGER = parseAbi(["function depositForBurnWithHook(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller, uint256 maxFee, uint32 minFinalityThreshold, bytes hookData)"]);
 const arc = createPublicClient({ chain: arcTestnet, transport: http() });
@@ -63,9 +63,20 @@ export async function attestation(hash: Hex, vault: string, wait: number): Promi
   }
 }
 
-/** Finish the transfer: Circle's contract creates the USDC on Stellar and hands it to the vault. */
-export async function finishOnStellar(signer: Keypair, signed: Signed): Promise<string> {
+/** Circle's contract answers this when a transfer has already been delivered. It can't happen twice. */
+const ALREADY_DELIVERED = 6908;
+
+/**
+ * Finish the transfer: Circle's contract creates the USDC on Stellar and hands it to the vault.
+ * Resolves to null if an earlier attempt had already delivered it.
+ */
+export async function finishOnStellar(signer: Keypair, signed: Signed): Promise<string | null> {
   const bytes = (hex: string) => xdr.ScVal.scvBytes(Buffer.from(hex.slice(2), "hex"));
   const op = new Contract(FORWARDER).call("mint_and_forward", bytes(signed.message), bytes(signed.attestation)) as ReturnType<typeof Operation.invokeContractFunction>;
-  return (await sendOp(signer, op)).hash;
+  try {
+    return (await sendOp(signer, op)).hash;
+  } catch (e) {
+    if (e instanceof Refused && e.code === ALREADY_DELIVERED) return null;
+    throw e;
+  }
 }

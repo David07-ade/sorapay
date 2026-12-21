@@ -45,7 +45,7 @@ export function Dashboard({ id }: { id: string }) {
     const a = d.action, who = "worker" in a ? name(a.worker) : "";
     if (d.error) return say(`${d.error}`, d.hash, true);
     if (d.pending) return say("Money left Arc.", d.pending);
-    if (a.kind === "bring" && d.hash) say("Money landed in the vault.", d.hash);
+    if (a.kind === "bring" && (d.hash || d.landed)) say("Money landed in the vault.", d.hash);
     if (a.kind === "rehearse") say(d.delivered ? `${who} received a test cent.` : `${who}'s wallet can't receive dollars yet.`, d.hash, !d.delivered);
     if (a.kind === "pay") say(d.delivered ? `${who} was paid $${dollars(a.amount)}.` : `${who}'s $${dollars(a.amount)} was set aside.`, d.hash, !d.delivered);
     if (a.kind === "release") say(`${who} collected $${dollars(a.amount)}.`, d.hash);
