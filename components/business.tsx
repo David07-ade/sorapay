@@ -6,11 +6,12 @@ import { Address, Keypair, Operation, StrKey } from "@stellar/stellar-sdk";
 import deployment from "@/deployment.json";
 import { api, remember, savedWallet, short } from "@/lib/client.ts";
 import { USDC_CONTRACT, arg, contractAddress, dollars, parseDollars, sendOp, walletStatus } from "@/lib/chain.ts";
+import { FREE_PAYDAYS } from "@/lib/plan.ts";
 import { Dashboard } from "./dashboard.tsx";
 import { useWallet } from "./wallet.tsx";
 
 type Row = { id: number; name: string; address: string; pay: string };
-const EVERY = [["Every week", 7], ["Every two weeks", 14], ["Every 30 days", 30]] as const;
+const EVERY = [["Every day", 1], ["Every week", 7], ["Every two weeks", 14], ["Every 30 days", 30]] as const;
 /** The shared test money covers this much per payday, including the test payments. */
 export const TEST_LIMIT = 4_500_000n;
 
@@ -29,14 +30,15 @@ export function problem(row: Row, rows: Row[]): string | null {
 
 export function Business() {
   const vault = useSearchParams().get("vault");
-  if (vault) return StrKey.isValidContract(vault) ? <Dashboard key={vault} id={vault} /> : <><h1>That isn&rsquo;t a vault link.</h1><p><Link className="button" href="/business">Set up payroll</Link></p></>;
+  if (vault) return StrKey.isValidContract(vault) ? <Dashboard key={vault} id={vault} /> : <><h1>That isn&rsquo;t a vault link.</h1><p><Link className="go" href="/app/payroll">Set up payroll</Link></p></>;
   return <Setup />;
 }
 
 function Setup() {
   const router = useRouter();
+  const invited = useSearchParams().get("worker") ?? "";
   const { wallet, make } = useWallet("business");
-  const [rows, setRows] = useState<Row[]>([{ id: 1, name: "", address: "", pay: "0.05" }]);
+  const [rows, setRows] = useState<Row[]>([StrKey.isValidEd25519PublicKey(invited) ? { id: 1, name: "Me", address: invited, pay: "0.05" } : { id: 1, name: "", address: "", pay: "0.05" }]);
   const [when, setWhen] = useState(() => field(Date.now() + 10 * 60_000));
   const [every, setEvery] = useState(30);
   const [tried, setTried] = useState(false);
@@ -73,7 +75,7 @@ function Setup() {
       remember("vaults", [id, ...mine].slice(0, 20));
       setBusy("Asking the agent to look after it.");
       await api("/api/watch", { vault: id });
-      router.push(`/business?vault=${id}`);
+      router.push(`/app/payroll?vault=${id}`);
     } catch (e) {
       setError((e as Error).message);
       setBusy("");
@@ -82,16 +84,21 @@ function Setup() {
 
   return (
     <>
-      <h1>Set up payroll.</h1>
+      <h1>Set up a payroll</h1>
       <p className="lead">Say who works for you, what they earn and when payday is. That list is locked into a contract only you can change, and the agent takes it from there. Test money only.</p>
-      {mine.length > 0 && <p className="mine">Your vaults: {mine.map((v) => <Link key={v} href={`/business?vault=${v}`}>{short(v)}</Link>)}</p>}
+      {mine.length > 0 && <p className="mine">Your vaults: {mine.map((v) => <Link key={v} href={`/app/payroll?vault=${v}`}>{short(v)}</Link>)}</p>}
       <form className="setup" onSubmit={(e) => { e.preventDefault(); void create(); }} noValidate>
         <fieldset disabled={Boolean(busy)}>
+          <section className="panel">
+          <h2>When is payday?</h2>
           <div className="when">
             <label>First payday<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
-            <label>Then<select value={every} onChange={(e) => setEvery(Number(e.target.value))}>{EVERY.map(([t, d]) => <option key={d} value={d}>{t.toLowerCase()}</option>)}</select></label>
+            <div className="pick" role="radiogroup" aria-label="How often"><span>Then</span><div>{EVERY.map(([t, d]) => <label key={d}><input type="radio" name="every" checked={every === d} onChange={() => setEvery(d)} /><span>{t}</span></label>)}</div></div>
           </div>
-          <h2>Workers</h2>
+          <p className="hint" suppressHydrationWarning>The agent visits every payroll once a day, at {new Date(Date.UTC(2026, 0, 1, 8)).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit" })} your time. You can also run it yourself at any moment. Free test money covers the first {FREE_PAYDAYS} paydays.</p>
+          </section>
+          <section className="panel">
+          <h2>Who gets paid?</h2>
           <ul className="rows">
             {rows.map((r, i) => {
               const wrong = tried ? problem(r, rows) : null;
@@ -110,7 +117,8 @@ function Setup() {
             })}
           </ul>
           <button type="button" className="small plain" disabled={rows.length >= 20} onClick={() => setRows((all) => [...all, { id: Math.max(...all.map((r) => r.id)) + 1, name: "", address: "", pay: "0.05" }])}>Add a worker</button>
-          <p className="hint">No address yet? Send them <Link href="/w">this page</Link>. It makes a wallet and gives them an address to send you.</p>
+          <p className="hint">No address yet? Send them to <Link href="/app/wallet">My wallet</Link>. It makes a test wallet and gives them an address to send you.</p>
+          </section>
           <p className="total">Each payday costs <b>${dollars(total)}</b></p>
           {error && <p className="oops" role="alert">{error}</p>}
           <button className="go">{busy ? "Setting it up…" : "Create payroll"}</button>

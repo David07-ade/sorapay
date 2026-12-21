@@ -87,11 +87,29 @@ export async function sendOp(signer: Keypair, op: Op, maxFee = MAX_FEE): Promise
       continue;
     }
     if (sent.status === "ERROR") throw new Error(`Stellar rejected the transaction (${sent.errorResult?.result.type ?? "no reason given"}).`);
-    const done = await soroban.pollTransaction(sent.hash, { attempts: 45, sleepStrategy: () => 1000 });
+    const done = await outcome(ready, sent.hash, 45);
+    // Another request took this one's number, so it can never happen. Look again and start afresh.
+    if (done === "clash") {
+      if (attempt >= 4) throw new Error("Stellar is busy. Try again in a moment.");
+      continue;
+    }
     if (done.status === "SUCCESS") return { hash: sent.hash, value: done.returnValue ? scValToNative(done.returnValue) : undefined };
     if (done.status === "FAILED") throw new Refused(null, sent.hash);
-    throw new Error(`Stellar hasn't confirmed ${sent.hash} yet.`);
+    throw new Error("Stellar is taking a long time to confirm. Try again in a moment.");
   }
+}
+
+/**
+ * Wait up to about `seconds` for a transaction. Two servers may each accept one with the same number, and
+ * only one can win: if the account has moved on without this one, it lost, and "clash" says so early.
+ */
+async function outcome(tx: Transaction, hash: string, seconds: number) {
+  const wait = (attempts: number) => soroban.pollTransaction(hash, { attempts, sleepStrategy: () => 1000 });
+  const done = await wait(15);
+  if (done.status !== "NOT_FOUND") return done;
+  const passed = BigInt((await soroban.getAccount(tx.source)).sequenceNumber()) >= BigInt(tx.sequence);
+  const later = await wait(passed ? 3 : seconds - 15);
+  return later.status === "NOT_FOUND" && passed ? "clash" as const : later;
 }
 
 /** Send a finished, signed transaction and wait for it. Resolves to "clash" if its number was taken. */
@@ -99,16 +117,10 @@ export async function submit(tx: Transaction): Promise<string> {
   const sent = await soroban.sendTransaction(tx);
   if (sent.status === "TRY_AGAIN_LATER" || (sent.status === "ERROR" && sent.errorResult?.result.type === "txBadSeq")) return "clash";
   if (sent.status === "ERROR") throw new Error(`Stellar rejected the transaction (${sent.errorResult?.result.type ?? "no reason given"}).`);
-  let done = await soroban.pollTransaction(sent.hash, { attempts: 15, sleepStrategy: () => 1000 });
-  if (done.status === "NOT_FOUND") {
-    // Two servers may each accept a transaction with the same number, and only one can win. If the
-    // account has moved on without this one, it lost and never will be included.
-    const passed = BigInt((await soroban.getAccount(tx.source)).sequenceNumber()) >= BigInt(tx.sequence);
-    done = await soroban.pollTransaction(sent.hash, { attempts: passed ? 3 : 30, sleepStrategy: () => 1000 });
-    if (done.status === "NOT_FOUND" && passed) return "clash";
-  }
+  const done = await outcome(tx, sent.hash, 45);
+  if (done === "clash") return "clash";
   if (done.status === "SUCCESS") return sent.hash;
-  throw new Error(done.status === "FAILED" ? "Stellar could not carry out the transaction." : `Stellar hasn't confirmed ${sent.hash} yet.`);
+  throw new Error(done.status === "FAILED" ? "Stellar could not carry out the transaction." : "Stellar is taking a long time to confirm. Try again in a moment.");
 }
 
 export const call = (signer: Keypair, contract: string, fn: string, args: xdr.ScVal[] = []) =>

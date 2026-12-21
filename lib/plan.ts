@@ -6,6 +6,8 @@ import { TEST_AMOUNT, type VaultState } from "./chain.ts";
 
 /** Rehearse when payday is this close. */
 export const REHEARSE_WITHIN = 5 * 86_400;
+/** How many paydays the shared test money covers for one vault, so a daily payroll can't use it all up. */
+export const FREE_PAYDAYS = 5;
 /** A wallet that failed is worth testing again only after its owner has done something. */
 export type Wallets = Record<string, "ready" | "not-approved" | "missing">;
 

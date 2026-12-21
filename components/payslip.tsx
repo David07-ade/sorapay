@@ -10,14 +10,13 @@ export function look(w: WorkerState, wallet: string | undefined, began: boolean)
   return { text: "Not checked yet", tone: "" };
 }
 
-export function Payslip({ name, worker, wallet, began, children }: { name: string; worker: WorkerState; wallet?: string; began: boolean; children?: React.ReactNode }) {
+export function Payslip({ name, worker, wallet, began }: { name: string; worker: WorkerState; wallet?: string; began: boolean }) {
   const { text, tone } = look(worker, wallet, began);
   return (
     <li className={`slip ${tone}`}>
       <p className="who">{name}</p>
       <p className="amount">${dollars(worker.pay)}</p>
       <p className="status"><Mark tone={tone} />{text}</p>
-      {children}
     </li>
   );
 }

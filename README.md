@@ -9,6 +9,12 @@ Built for Stellar Hacks: Full Orbit. It runs on Stellar testnet and Arc Testnet,
 
 A business that keeps its dollars on one blockchain and pays people on Stellar.
 
+## Try it
+
+Live at **[sorapay.vercel.app](https://sorapay.vercel.app)**. Press "Open the app", then "Run a live payday". It takes about two minutes
+and needs no wallet or sign-up. The site also has [docs](https://sorapay.vercel.app/docs), a [whitepaper](https://sorapay.vercel.app/whitepaper),
+a page [for the judges](https://sorapay.vercel.app/judges) and a [proof page](https://sorapay.vercel.app/proof).
+
 ## The problem
 
 1. **A Stellar wallet can't receive USDC until its owner approves it** (a trustline). Pay someone who hasn't, and the payment
@@ -60,8 +66,8 @@ Tests: `npm test` for the agent and transfer checks. The contract's tests run on
 
 ## Check it on the blockchain
 
-Contract IDs and transaction hashes are in [`deployment.json`](deployment.json), and the site's "Judges and proof" page links to them
-and compares the program running on Stellar with the one GitHub built from this source.
+Contract IDs and transaction hashes are in [`deployment.json`](deployment.json), and the site's Proof page links to them.
+Its fingerprint check compares, in your own browser, the program running on Stellar with the one GitHub built from this source.
 
 ## How it works
 
@@ -99,6 +105,7 @@ Not finished, or limited on purpose:
 - The money on Arc belongs to one shared demo account, limited to $0.50 per transfer. In a real product each business would fund
   its own.
 - Businesses and workers use a test wallet kept in the browser. Connecting an existing wallet isn't built yet.
+- The shared test money covers a vault's first five paydays, so a daily payroll can't use it all up. After that, send the vault test USDC.
 - Worker names are saved only in the business's own browser.
 - The agent checks vaults by itself once a day. "Run the agent now" does it on demand.
 - If the daily run stops in the middle of a transfer, the money isn't lost, but finishing it needs the transfer's hash.

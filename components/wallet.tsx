@@ -4,17 +4,24 @@ import { Keypair, type Transaction, TransactionBuilder } from "@stellar/stellar-
 import { api, savedWallet, saveWallet, type Role } from "@/lib/client.ts";
 import { PASSPHRASE, submit } from "@/lib/chain.ts";
 
+const CHANGED = "sorapay:wallet";
 /** This browser's test wallet. `undefined` until it has been looked up. */
 export function useWallet(role: Role) {
   const [wallet, setWallet] = useState<Keypair | null | undefined>(undefined);
   useEffect(() => {
-    const secret = savedWallet(role);
-    try { setWallet(secret ? Keypair.fromSecret(secret) : null); } catch { setWallet(null); }
+    const look = () => {
+      const secret = savedWallet(role);
+      try { setWallet(secret ? Keypair.fromSecret(secret) : null); } catch { setWallet(null); }
+    };
+    look();
+    // The menu and the page both show the wallet, so making one has to reach both.
+    window.addEventListener(CHANGED, look);
+    return () => window.removeEventListener(CHANGED, look);
   }, [role]);
   const make = () => {
     const k = Keypair.random();
     saveWallet(role, k.secret());
-    setWallet(k);
+    window.dispatchEvent(new Event(CHANGED));
     return k;
   };
   return { wallet, make };

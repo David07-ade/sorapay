@@ -6,7 +6,7 @@ import { createHash, createHmac } from "node:crypto";
 import { Address, BASE_FEE, Keypair, Operation, StrKey, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
 import deployment from "../deployment.json" with { type: "json" };
 import { PASSPHRASE, Refused, USDC, USDC_CONTRACT, arg, call, contractAddress, horizon, ledgerTime, readVault, sendOp, soroban, submit, walletStatus, type VaultState } from "./chain.ts";
-import { plan, type Action, type Wallets } from "./plan.ts";
+import { FREE_PAYDAYS, plan, type Action, type Wallets } from "./plan.ts";
 import { arcBalance, attestation, burnToStellar, finishOnStellar } from "./bridge.ts";
 
 function secret(name: string): string {
@@ -122,6 +122,7 @@ export async function act(v: VaultState, action: Action, signer: Keypair, burn?:
         const signed = await attestation(burn as `0x${string}`, v.id, 20_000);
         return signed ? { action, from: burn, landed: true, hash: (await finishOnStellar(signer, signed)) ?? undefined } : { action, pending: burn };
       }
+      if (v.paydaysPassed >= FREE_PAYDAYS && signer.publicKey() === agentKey().publicKey()) return { action, error: `The shared test money covers a vault's first ${FREE_PAYDAYS} paydays. To carry on, send this vault test USDC.` };
       if (action.amount > BRING_LIMIT) return { action, error: "This vault needs more than the shared test money allows. Send it test USDC directly." };
       // Arc counts six decimals to Stellar's seven, so round up, and add what Circle may charge.
       const amount = (action.amount + 9n) / 10n + 1_000n;

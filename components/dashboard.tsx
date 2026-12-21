@@ -77,7 +77,7 @@ export function Dashboard({ id }: { id: string }) {
         <div><dt>Next payday costs</dt><dd>${dollars(v.workers.reduce((s, w) => s + w.pay, 0n))}</dd></div>
         <div><dt>Wallets ready</dt><dd>{ready} of {v.workers.length}</dd></div>
       </dl>
-      <section className="agent">
+      <section className="agent panel">
         <div>
           <h2>The agent</h2>
           <p>{v.paused ? "Paused. It won't do anything until you turn it back on." : todo ? `Next: ${todo.why}` : asks.length ? `Waiting for ${asks.map((a) => name("worker" in a ? a.worker : "")).join(", ")} to approve dollars. Send them their link below.` : waiting?.why ?? "Nothing to do."}</p>
@@ -87,7 +87,8 @@ export function Dashboard({ id }: { id: string }) {
       </section>
       {busy && <p className="now" role="status"><span className="pulse" aria-hidden="true" />{busy}</p>}
       {error && <p className="oops" role="alert">{error}</p>}
-      {log.length > 0 && <section className="log"><h2>What has happened</h2><ol>{log.map((l, i) => <li key={i} className={l.bad ? "bad" : ""}>{l.text}{l.href && <> <a href={l.href} target="_blank" rel="noreferrer">See it</a></>}</li>)}</ol></section>}
+      {log.length > 0 && <section className="log panel"><h2>What has happened</h2><ol>{log.map((l, i) => <li key={i} className={l.bad ? "bad" : ""}>{l.text}{l.href && <> <a href={l.href} target="_blank" rel="noreferrer">See it</a></>}</li>)}</ol></section>}
+      <section className="panel">
       <h2>Workers</h2>
       {v.workers.length === 0 && <p>Nobody is on the payroll yet.</p>}
       <ul className="people">
@@ -106,8 +107,9 @@ export function Dashboard({ id }: { id: string }) {
           );
         })}
       </ul>
+      </section>
       {isOwner ? <Owner {...{ v, owner: owner!, busy, work, say, names, setNames }} /> : <p className="hint">Only the business that created this vault can change it. You&rsquo;re looking at it as a visitor.</p>}
-      <p className="hint"><a href={contractUrl(id)} target="_blank" rel="noreferrer">See this vault on the blockchain</a> or <Link href="/business">set up another</Link>.</p>
+      <p className="hint"><a href={contractUrl(id)} target="_blank" rel="noreferrer">See this vault on the blockchain</a> or <Link href="/app/payroll">set up another</Link>.</p>
     </>
   );
 }
@@ -130,7 +132,7 @@ function Owner({ v, owner, busy, work, say, names, setNames }: {
     setWho({ name: "", address: "", pay: "0.05" });
   });
   return (
-    <section className="owner">
+    <section className="owner panel">
       <h2>Change the payroll</h2>
       <form className="rows" onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <label>Name<input value={who.name} maxLength={40} onChange={(e) => setWho({ ...who, name: e.target.value })} autoComplete="off" /></label>
