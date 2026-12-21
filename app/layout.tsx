@@ -11,8 +11,8 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#c5dff1" }, { media: "(prefers-color-scheme: dark)", color: "#081521" }] };
 
-// Runs before the page is drawn, so nobody sees a flash of the wrong theme or text size.
-const LOOK = `try{var d=document.documentElement,t=localStorage.getItem("sorapay:theme");d.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";if(localStorage.getItem("sorapay:text")==="large")d.dataset.text="large"}catch(e){document.documentElement.dataset.theme="light"}`;
+// Runs before the page is drawn, so nobody sees a flash of the wrong theme.
+const LOOK = `try{var d=document.documentElement,t=localStorage.getItem("sorapay:theme");d.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){document.documentElement.dataset.theme="light"}`;
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (

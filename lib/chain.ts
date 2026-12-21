@@ -105,10 +105,10 @@ export async function sendOp(signer: Keypair, op: Op, maxFee = MAX_FEE): Promise
  */
 async function outcome(tx: Transaction, hash: string, seconds: number) {
   const wait = (attempts: number) => soroban.pollTransaction(hash, { attempts, sleepStrategy: () => 1000 });
-  const done = await wait(15);
+  const done = await wait(6);
   if (done.status !== "NOT_FOUND") return done;
   const passed = BigInt((await soroban.getAccount(tx.source)).sequenceNumber()) >= BigInt(tx.sequence);
-  const later = await wait(passed ? 3 : seconds - 15);
+  const later = await wait(passed ? 3 : seconds - 6);
   return later.status === "NOT_FOUND" && passed ? "clash" as const : later;
 }
 

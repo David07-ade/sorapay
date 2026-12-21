@@ -30,10 +30,11 @@ export function MyWallet() {
   const [money, setMoney] = useState<Money | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [checked, setChecked] = useState<"" | "busy" | number>("");
   const address = wallet?.publicKey();
   const load = useCallback(async () => {
     if (!address) return;
-    try { setMoney(await readMoney(address)); } catch (e) { setError((e as Error).message); }
+    try { setMoney(await readMoney(address)); setChecked(Date.now()); } catch (e) { setError((e as Error).message); }
   }, [address]);
   useEffect(() => { void load(); }, [load]);
 
@@ -70,7 +71,8 @@ export function MyWallet() {
         <div className="purse">
           <div>
             <div className="pass"><span>Test wallet</span><b>{money ? `$${dollars(money.balance)}` : "…"}</b><span className="address">{address}</span></div>
-            <div className="row"><Copy text={address!} label="Copy address" /><button type="button" className="small plain" onClick={() => { setError(""); void load(); }}>Refresh</button><a href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">See it on Stellar</a></div>
+            {typeof checked === "number" && <p className="hint" role="status" key={checked}>Checked on Stellar at {new Date(checked).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", second: "2-digit" })}.</p>}
+            <div className="row"><Copy text={address!} label="Copy address" /><button type="button" className="small plain" disabled={checked === "busy"} onClick={async () => { setError(""); setChecked("busy"); await Promise.all([load(), new Promise((r) => setTimeout(r, 600))]); setChecked((c) => (c === "busy" ? "" : c)); }}>{checked === "busy" ? "Checking…" : "Refresh"}</button><a href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">See it on Stellar</a></div>
           </div>
           <ol className="steps">
             <li className="done"><Icon name="check" /><div><h2>Wallet made</h2><p>Its address is <span className="address">{short(address!)}</span>.</p></div></li>

@@ -207,8 +207,8 @@ pre { background: #081521; color: #eef5fa; border-radius: 12px; padding: 18px 20
   .reading { grid-template-columns: minmax(0, 1fr); } .contents { position: static; max-height: none; background: var(--card); border: 1px solid var(--line); border-radius: var(--round); padding: 12px; } .contents ol { columns: 2; } .contents a { border: 0; padding: 7px 8px; }
 }
 @media (max-width: 760px) {
-  .hero { align-items: start; padding-top: 34px; padding-bottom: 300px; } .hero .row > * { width: 100%; }
-  .hero-sun { width: 62vw; right: -8%; bottom: 40px; } [data-theme="dark"] .hero-sun { width: 34vw; right: 8%; bottom: 170px; } .hero-art svg { inset: auto 0 0; height: 420px; }
+  .hero { align-items: start; padding-top: clamp(48px, 9svh, 96px); padding-bottom: 400px; } .hero-words { gap: 28px; } .hero .row > * { width: 100%; }
+  .hero-sun { width: 62vw; right: -8%; bottom: 40px; } [data-theme="dark"] .hero-sun { width: 34vw; right: 8%; bottom: 170px; } .hero-art svg { inset: auto 0 0; height: 400px; }
   .faults, .keys, .worlds { grid-template-columns: minmax(0, 1fr); } .faults { gap: 28px; } .reads a { grid-template-columns: 1fr; }
   .story { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 16px; } .tell { justify-self: stretch; padding: 12px 16px 14px; line-height: 1.42; font-size: 0.97rem; } .tell h3 { font-size: 1.15rem; }
   .stage .town { bottom: 62px; } .stage .moon { top: 42%; }
@@ -222,7 +222,7 @@ pre { background: #081521; color: #eef5fa; border-radius: 12px; padding: 18px 20
   .ledger, .ledger tbody, .ledger tr, .ledger tbody :is(th, td) { display: block; width: auto; } .ledger thead { display: none; }
   .ledger tr { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; } .ledger tr + tr { margin-top: 12px; } .ledger tbody :is(th, td) { padding: 12px 15px; border: 0; } .ledger tbody th { background: var(--wash); }
   .ledger td + td { border-top: 1px solid var(--line); } .ledger [data-label]::before { content: attr(data-label) ": "; font-weight: 600; }
-  .contents ol { columns: 1; } .got li { grid-template-columns: 80px 1fr auto; } .got time { grid-column: 2; grid-row: 2; } .steps { padding-inline: 18px; } .pass b { font-size: 2.6rem; }
+  .contents ol { columns: 1; } .got li { grid-template-columns: 80px 1fr auto; } .got time { grid-column: 2; grid-row: 2; } .steps { padding-inline: 18px; } .pass b { font-size: 2.6rem; } .pass::after { width: 130px; height: 130px; right: -46px; bottom: -58px; }
 }
 /* With motion off, the clouds rest out of the way of the words and the planes stay in view. */
 @media (prefers-reduced-motion: reduce) { .drift { left: 68%; } .drift-2 { left: 84%; } .plane-1 { offset-distance: 66%; } .plane-2 { offset-distance: 48%; } .plane-3 { offset-distance: 30%; } }

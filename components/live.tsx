@@ -92,8 +92,8 @@ export function Live() {
     if (a.kind === "rehearse") launch({ kind: "cent", to, bounce: !d.delivered, before });
     if ((a.kind === "pay" && d.delivered) || a.kind === "release") launch({ kind: "pay", to, before });
     if (a.kind === "bring") say(d.from ? "Money landed in the vault on Stellar." : "The free Arc money has run out, so the vault was filled from Stellar.", d.hash);
-    if (a.kind === "rehearse") say(d.delivered ? `${name(a.worker)} received a test cent.` : `${name(a.worker)}'s wallet can't receive dollars yet.`, d.hash, undefined, !d.delivered);
-    if (a.kind === "pay") say(d.delivered ? `${name(a.worker)} was paid $${dollars(a.amount)}.` : `${name(a.worker)}'s $${dollars(a.amount)} was set aside, because the wallet still can't receive it.`, d.hash, undefined, !d.delivered);
+    if (a.kind === "rehearse") say(d.delivered ? `${name(a.worker)} received a test cent.` : `${name(a.worker)}'s test cent bounced. The wallet couldn't receive dollars yet.`, d.hash, undefined, !d.delivered);
+    if (a.kind === "pay") say(d.delivered ? `${name(a.worker)} was paid $${dollars(a.amount)}.` : `${name(a.worker)}'s $${dollars(a.amount)} was set aside, because the wallet still couldn't receive it.`, d.hash, undefined, !d.delivered);
     if (a.kind === "release") say(`${name(a.worker)} collected the $${dollars(a.amount)} that was set aside.`, d.hash);
   }, [launch, land, name, say]);
 
@@ -111,7 +111,7 @@ export function Live() {
         if (!alive()) return;
         r.opened = true;
         keep();
-        say("Opened pretend accounts for Ada, Ben and Chi. Chi's wallet can't hold dollars yet.", o.hash);
+        say("Opened pretend accounts for Ada, Ben and Chi. Chi's wallet starts out unable to receive dollars.", o.hash);
       }
       if (!r.vault) {
         setNow("Creating the payroll vault on Stellar.");
@@ -195,7 +195,7 @@ export function Live() {
       const { hash } = await api<{ hash: string }>("/api/demo", { step: "approve", session: run.current!.session });
       approved.current = true;
       launch({ kind: "note", to: 2 });
-      say("Chi opened the link and approved dollars.", hash);
+      say("Chi opened the link and approved dollars. The wallet can receive them now.", hash);
       setWallets((w) => ({ ...w, [list.current[2]]: "ready" }));
       if (resting.current) void loop();
     } catch (e) {

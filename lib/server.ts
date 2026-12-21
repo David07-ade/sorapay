@@ -18,8 +18,12 @@ export const treasury = () => Keypair.fromSecret(secret("STELLAR_SECRET_KEY"));
 const derive = (label: string) => Keypair.fromRawEd25519Seed(createHmac("sha256", secret("STELLAR_SECRET_KEY")).update("sorapay:" + label).digest());
 /** The agent for vaults that businesses create. */
 export const agentKey = () => derive("agent");
-/** Pays the small deposit a new worker's wallet needs, so workers never have to own any coins. */
-export const sponsorKey = () => derive("sponsor");
+/**
+ * Pay the small deposit a new worker's wallet needs, so workers never have to own any coins. There are
+ * several, because two approvals from one account at the same moment collide and one has to start over.
+ */
+export const SPONSORS = 8;
+export const sponsorKey = (n: number) => derive(n === 0 ? "sponsor" : `sponsor:${n}`);
 
 export const isSession = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{24}$/.test(s);
 export const NAMES = ["Ada", "Ben", "Chi"] as const;
@@ -163,7 +167,7 @@ export async function step(id: string, session?: string, burn?: string): Promise
 export async function sponsoredApproval(worker: string): Promise<string | null> {
   const status = await walletStatus(worker);
   if (status === "ready") return null;
-  const sponsor = sponsorKey();
+  const sponsor = sponsorKey(Math.floor(Math.random() * SPONSORS));
   if ((await walletStatus(sponsor.publicKey())) === "missing") await faucet(sponsor.publicKey());
   const tx = new TransactionBuilder(await horizon.loadAccount(sponsor.publicKey()), { fee: String(Number(BASE_FEE) * 100), networkPassphrase: PASSPHRASE })
     .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: worker }));
