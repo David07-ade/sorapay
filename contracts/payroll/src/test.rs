@@ -270,7 +270,7 @@ fn a_vault_can_start_with_its_workers() {
 #[should_panic(expected = "Error(Contract, #4)")]
 fn a_vault_cannot_start_with_unpaid_work() {
     let w = world();
-    let list = Vec::from_array(&w.env, [(Address::generate(&w.env), 0)]);
+    let list = Vec::from_array(&w.env, [(Address::generate(&w.env), 0i128)]);
     w.env.register(Payroll, (&w.owner, &w.agent, &w.token.address, START + MONTH, MONTH, list));
 }
 

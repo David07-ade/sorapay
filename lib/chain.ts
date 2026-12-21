@@ -1,0 +1,150 @@
+// Talking to Stellar testnet: reading a vault and calling it. Used by the server, the browser and the
+// scripts, so nothing here may touch a stored secret.
+import { Account, Address, Asset, Horizon, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, scValToNative, type xdr } from "@stellar/stellar-sdk";
+import { USDC_ISSUER } from "./cctp.ts";
+
+export const PASSPHRASE = Networks.TESTNET;
+export const USDC = new Asset("USDC", USDC_ISSUER);
+export const USDC_CONTRACT = USDC.contractId(PASSPHRASE);
+export const soroban = new rpc.Server("https://soroban-testnet.stellar.org");
+export const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
+export const txUrl = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
+export const contractUrl = (id: string) => `https://stellar.expert/explorer/testnet/contract/${id}`;
+
+/** The rehearsal's test payment, 0.01 with 7 decimals. Must match TEST_AMOUNT in the contract. */
+export const TEST_AMOUNT = 100_000n;
+
+/** What the contract's refusals mean, in plain words. The numbers match `Error` in lib.rs. */
+export const REFUSALS: Record<number, string> = {
+  1: "That address isn't on the payroll.",
+  2: "It isn't payday for this worker, or they've already been paid.",
+  3: "There isn't enough money that isn't already owed to workers.",
+  4: "The amount must be more than zero.",
+  5: "Paydays must be some time apart.",
+  6: "The payroll is full.",
+  7: "This worker is still owed pay, so they can't be changed or removed yet.",
+  8: "This wallet already passed its rehearsal for this payday.",
+  9: "No pay is waiting for this worker.",
+  10: "The owner has paused the agent.",
+};
+
+export class Refused extends Error {
+  /** The contract's error number, or null when it refused because the wrong person asked. */
+  code: number | null;
+  hash: string | null;
+  constructor(code: number | null, hash: string | null = null) {
+    super(code === null ? "Only the business owner can do that." : (REFUSALS[code] ?? `The contract refused (${code}).`));
+    this.name = "Refused";
+    this.code = code;
+    this.hash = hash;
+  }
+}
+
+export const arg = {
+  address: (a: string) => new Address(a).toScVal(),
+  amount: (n: bigint) => nativeToScVal(n, { type: "i128" }),
+  time: (n: number) => nativeToScVal(BigInt(n), { type: "u64" }),
+  flag: (b: boolean) => nativeToScVal(b),
+  workers: (list: Array<{ address: string; pay: bigint }>) => nativeToScVal(list.map((w) => [new Address(w.address), nativeToScVal(w.pay, { type: "i128" })])),
+};
+
+const contractCode = (text: string) => {
+  const m = /Error\(Contract, #(\d+)\)/.exec(text);
+  return m ? Number(m[1]) : null;
+};
+
+/** The blockchain's own clock, in seconds. A computer's clock can be a minute or more off. */
+export async function ledgerTime(): Promise<number> {
+  return Date.parse((await horizon.ledgers().order("desc").limit(1).call()).records[0].closed_at) / 1000;
+}
+
+type Op = xdr.Operation;
+/**
+ * Simulate, sign and send one contract operation. A refusal by the contract becomes `Refused`.
+ * Two requests can race for the same account's sequence number, so that one case is retried.
+ */
+export async function sendOp(signer: Keypair, op: Op): Promise<{ hash: string; value: unknown }> {
+  for (let attempt = 1; ; attempt++) {
+    const tx = new TransactionBuilder(await soroban.getAccount(signer.publicKey()), { fee: "200000", networkPassphrase: PASSPHRASE }).addOperation(op).setTimeout(90).build();
+    const sim = await soroban.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(sim)) {
+      const code = contractCode(sim.error);
+      if (code !== null) throw new Refused(code);
+      throw new Error("Stellar could not run this: " + sim.error.slice(0, 200));
+    }
+    const ready = rpc.assembleTransaction(tx, sim).build();
+    ready.sign(signer);
+    const sent = await soroban.sendTransaction(ready);
+    if (sent.status === "TRY_AGAIN_LATER" || (sent.status === "ERROR" && sent.errorResult?.result().switch().name === "txBadSeq")) {
+      if (attempt >= 4) throw new Error("Stellar is busy. Try again in a moment.");
+      await new Promise((r) => setTimeout(r, 1000 * attempt + Math.random() * 1500));
+      continue;
+    }
+    if (sent.status === "ERROR") throw new Error("Stellar rejected the transaction.");
+    const done = await soroban.pollTransaction(sent.hash, { attempts: 45, sleepStrategy: () => 1000 });
+    if (done.status === "SUCCESS") return { hash: sent.hash, value: done.returnValue ? scValToNative(done.returnValue) : undefined };
+    if (done.status === "FAILED") throw new Refused(null, sent.hash);
+    throw new Error(`Stellar hasn't confirmed ${sent.hash} yet.`);
+  }
+}
+
+export const call = (signer: Keypair, contract: string, fn: string, args: xdr.ScVal[] = []) =>
+  sendOp(signer, Operation.invokeContractFunction({ contract, function: fn, args }));
+
+/** Run a read-only function without sending anything. */
+export async function view<T>(contract: string, fn: string, args: xdr.ScVal[] = []): Promise<T> {
+  const nobody = new Account("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "0");
+  const tx = new TransactionBuilder(nobody, { fee: "100", networkPassphrase: PASSPHRASE }).addOperation(Operation.invokeContractFunction({ contract, function: fn, args })).setTimeout(30).build();
+  const sim = await soroban.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim) || !sim.result) throw new Error(`Could not read ${fn} from ${contract}.`);
+  return scValToNative(sim.result.retval) as T;
+}
+
+export type WorkerState = { address: string; pay: bigint; nextDue: number; waiting: bigint; rehearsed: number; ready: boolean };
+export type VaultState = {
+  id: string; owner: string; agent: string; paused: boolean; firstPayday: number; interval: number;
+  now: number; nextPayday: number; paydaysPassed: number; available: bigint; owed: bigint; workers: WorkerState[];
+};
+
+export async function readVault(id: string): Promise<VaultState> {
+  type Config = { owner: string; agent: string; paused: boolean; first_payday: bigint; interval: bigint };
+  type Raw = { pay: bigint; next_due: number; waiting: bigint; rehearsed: number; ready: boolean };
+  const [config, list, available, owed, nextPayday, now] = await Promise.all([
+    view<Config>(id, "config"), view<string[]>(id, "workers"), view<bigint>(id, "available"), view<bigint>(id, "owed"), view<bigint>(id, "next_payday"), ledgerTime(),
+  ]);
+  const workers = await Promise.all(list.map(async (address) => {
+    const w = await view<Raw>(id, "worker", [arg.address(address)]);
+    return { address, pay: w.pay, nextDue: w.next_due, waiting: w.waiting, rehearsed: w.rehearsed, ready: w.ready };
+  }));
+  const firstPayday = Number(config.first_payday), interval = Number(config.interval);
+  // Derived from next_payday, so it can never disagree with the contract about the same moment.
+  const paydaysPassed = Math.round((Number(nextPayday) - firstPayday) / interval);
+  return { id, owner: config.owner, agent: config.agent, paused: config.paused, firstPayday, interval, now, nextPayday: Number(nextPayday), paydaysPassed, available, owed, workers };
+}
+
+/** Can this wallet hold the payroll dollar? "missing" means the account does not exist yet. */
+export async function walletStatus(address: string): Promise<"ready" | "not-approved" | "missing"> {
+  try {
+    const account = await horizon.loadAccount(address);
+    const line = account.balances.find((b) => "asset_issuer" in b && b.asset_issuer === USDC_ISSUER && b.asset_code === "USDC");
+    return line ? "ready" : "not-approved";
+  } catch (e) {
+    if ((e as { response?: { status?: number } }).response?.status === 404) return "missing";
+    throw e;
+  }
+}
+
+/** Seven-decimal units as dollars: 1500000n -> "0.15". */
+export function dollars(units: bigint): string {
+  const sign = units < 0n ? "-" : "", n = units < 0n ? -units : units;
+  const cents = (n % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "").padEnd(2, "0");
+  return `${sign}${(n / 10_000_000n).toLocaleString("en-US")}.${cents}`;
+}
+
+/** Typed dollars as seven-decimal units, or null if it isn't a plain positive amount. */
+export function parseDollars(text: string): bigint | null {
+  const m = /^\$?(\d{1,9})(?:\.(\d{1,7}))?$/.exec(text.trim().replace(/,/g, ""));
+  if (!m) return null;
+  const units = BigInt(m[1]) * 10_000_000n + BigInt((m[2] ?? "").padEnd(7, "0"));
+  return units > 0n ? units : null;
+}
