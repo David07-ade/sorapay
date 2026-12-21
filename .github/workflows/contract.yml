@@ -27,11 +27,17 @@ jobs:
       - name: Lint
         working-directory: contracts
         run: cargo clippy --all-targets -- -D warnings 2>&1 | tee ../out/lint.txt
+      - name: Install the Stellar CLI, checked against its published digest
+        run: |
+          curl -sSfLo /tmp/stellar.tgz https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz
+          echo "3b63e324c205273d06bced9a629b8b797b39bd160c75badfc261cebf0fcba67b  /tmp/stellar.tgz" | sha256sum -c
+          sudo apt-get install -y -qq libdbus-1-3 libudev1 >/dev/null
+          tar -xzf /tmp/stellar.tgz -C /tmp && sudo install "$(find /tmp -name stellar -type f | head -1)" /usr/local/bin/stellar
+          stellar --version
       - name: Build
         working-directory: contracts
         run: |
-          cargo build --release --target wasm32v1-none -p sorapay-payroll 2>&1 | tee ../out/build.txt
-          cp target/wasm32v1-none/release/sorapay_payroll.wasm ../out/
+          stellar contract build --package sorapay-payroll --out-dir ../out 2>&1 | tee ../out/build.txt
           cd ../out && sha256sum sorapay_payroll.wasm | tee SHA256SUMS
       - name: Publish the report and the compiled contract
         if: always()
