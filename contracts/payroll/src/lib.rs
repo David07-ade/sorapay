@@ -186,7 +186,7 @@ impl Payroll {
         env.storage().instance().set(&Key::Config, &config);
     }
 
-    /// Take out money that is not set aside for a worker. It always goes to the owner.
+    /// Take out money that no worker is owed. It always goes to the owner.
     pub fn withdraw(env: Env, amount: i128) -> Result<(), Error> {
         let config = Self::config(env.clone());
         config.owner.require_auth();
@@ -231,7 +231,8 @@ impl Payroll {
         if record.next_due >= paydays_passed(&env, &config) {
             return Err(Error::NotPayday);
         }
-        if Self::available(env.clone()) < record.pay {
+        // Other workers' overdue pay is not held against this one: whoever is paid first is paid.
+        if balance(&env, &config) - reserved(&env) < record.pay {
             return Err(Error::NotEnoughMoney);
         }
         let payday = record.next_due;
@@ -280,11 +281,20 @@ impl Payroll {
         load(&env, &worker)
     }
 
-    /// Money in the vault that is not set aside for a worker.
+    /// Everything workers are owed right now: pay set aside, plus every payday that has passed
+    /// without being paid.
+    pub fn owed(env: Env) -> i128 {
+        let passed = paydays_passed(&env, &Self::config(env.clone()));
+        Self::workers(env.clone()).iter().fold(reserved(&env), |sum, address| {
+            let w = load(&env, &address).unwrap();
+            sum + w.pay * i128::from(passed.saturating_sub(w.next_due))
+        })
+    }
+
+    /// Money in the vault that no worker is owed. Negative if the vault cannot cover what is owed.
     pub fn available(env: Env) -> i128 {
         let config = Self::config(env.clone());
-        let vault = env.current_contract_address();
-        token::Client::new(&env, &config.token).balance(&vault) - reserved(&env)
+        balance(&env, &config) - Self::owed(env)
     }
 
     /// When the next payday happens, in seconds since 1970.
@@ -316,6 +326,10 @@ fn paydays_passed(env: &Env, config: &Config) -> u32 {
 fn try_send(env: &Env, token: &Address, to: &Address, amount: i128) -> bool {
     let vault = env.current_contract_address();
     matches!(token::Client::new(env, token).try_transfer(&vault, to, &amount), Ok(Ok(())))
+}
+
+fn balance(env: &Env, config: &Config) -> i128 {
+    token::Client::new(env, &config.token).balance(&env.current_contract_address())
 }
 
 fn load(env: &Env, worker: &Address) -> Result<Worker, Error> {

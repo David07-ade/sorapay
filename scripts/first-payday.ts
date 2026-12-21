@@ -17,6 +17,8 @@ const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
 const CENT = 100_000n; // 7 decimals
 const names = new Map([[ada, "Ada"], [ben, "Ben"], [chi, "Chi"]]);
 let failures = 0;
+/** The blockchain's own clock. This computer's can be more than a minute off. */
+const ledgerTime = async () => Date.parse((await horizon.ledgers().order("desc").limit(1).call()).records[0].closed_at) / 1000;
 const step = (ok: boolean, text: string, detail = "") => { if (!ok) failures++; console.log(ok ? "ok  " : "FAIL", text, detail); };
 
 /** Simulate, sign and send one operation; resolves to its hash and return value. */
@@ -44,7 +46,7 @@ await Promise.all([approveUsdc(ada), approveUsdc(ben)]); // Chi is deliberately 
 
 const sac = usdc.contractId(Networks.TESTNET);
 const upload = await send(owner, Operation.uploadContractWasm({ wasm }));
-const first = Math.floor(Date.now() / 1000) + 75; // payday in 75 seconds, then monthly
+const first = (await ledgerTime()) + 75; // payday in 75 seconds, then monthly
 const deploy = await send(owner, Operation.createCustomContract({
   address: new Address(owner.publicKey()), wasmHash: createHash("sha256").update(wasm).digest(),
   constructorArgs: [addr(owner), addr(agent), addr(sac), u64(first), u64(30 * 86400)],
@@ -70,9 +72,9 @@ await refused("paying early is refused", call(agent, "pay", addr(ada)));
 await refused("paying a stranger is refused", call(agent, "pay", addr(agent)));
 await refused("the agent cannot withdraw", call(agent, "withdraw", amount(CENT)));
 
-const wait = first + 6 - Date.now() / 1000;
-if (wait > 0) await new Promise((r) => setTimeout(r, wait * 1000));
+while ((await ledgerTime()) < first + 5) await new Promise((r) => setTimeout(r, 3000));
 console.log("-- payday");
+await refused("the owner cannot withdraw once pay is owed", call(owner, "withdraw", amount(20n * CENT)));
 for (const who of [ada, ben, chi]) {
   const r = await call(agent, "pay", addr(who));
   step(r.value === (who !== chi), `${names.get(who)} ${r.value ? "paid" : "set aside"}`, r.hash);

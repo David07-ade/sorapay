@@ -160,6 +160,33 @@ fn the_owner_cannot_take_or_cancel_pay_that_is_owed() {
 }
 
 #[test]
+fn the_owner_cannot_withdraw_pay_once_payday_has_come() {
+    let w = world();
+    let ada = w.hire(100 * DOLLAR, true);
+    w.hire(200 * DOLLAR, false);
+    assert_eq!(w.vault.owed(), 0);
+    w.go_to_payday(2); // two paydays passed, nobody paid yet
+    assert_eq!(w.vault.owed(), 600 * DOLLAR);
+    assert_eq!(w.vault.available(), 400 * DOLLAR);
+    assert_eq!(w.vault.try_withdraw(&(400 * DOLLAR + 1)), Err(Ok(Error::NotEnoughMoney)));
+    w.vault.withdraw(&(400 * DOLLAR));
+    assert!(w.vault.pay(&ada));
+    assert_eq!(w.vault.owed(), 500 * DOLLAR);
+    assert_eq!(w.vault.available(), 0);
+}
+
+#[test]
+fn a_short_vault_still_pays_the_workers_it_can() {
+    let w = world();
+    let (ada, ben) = (w.hire(600 * DOLLAR, true), w.hire(600 * DOLLAR, true));
+    w.go_to_payday(1);
+    assert_eq!(w.vault.available(), -200 * DOLLAR);
+    assert_eq!(w.vault.try_withdraw(&1), Err(Ok(Error::NotEnoughMoney)));
+    assert!(w.vault.pay(&ada));
+    assert_eq!(w.vault.try_pay(&ben), Err(Ok(Error::NotEnoughMoney)));
+}
+
+#[test]
 fn a_stranger_is_never_paid() {
     let w = world();
     let thief = Address::generate(&w.env);
