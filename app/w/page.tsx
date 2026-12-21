@@ -4,7 +4,7 @@ import { Copy, approveDollars, useWallet } from "@/components/wallet.tsx";
 import { txUrl } from "@/lib/chain.ts";
 
 export default function NewWorker() {
-  const { wallet, make } = useWallet();
+  const { wallet, make } = useWallet("worker");
   const [state, setState] = useState<"" | "busy" | "ready">("");
   const [hash, setHash] = useState<string | null>(null);
   const [error, setError] = useState("");

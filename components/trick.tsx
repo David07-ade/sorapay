@@ -50,16 +50,16 @@ export function Trick({ vault, available }: { vault: string; available: bigint |
       </aside>
       <section className="chat" aria-label="Chat with the agent">
         <ol aria-live="polite">
-          <li className="agent"><p>Hi, I run payroll here. I have the real agent key and I tend to believe people. What do you need?</p></li>
+          <li><p>Hi, I run payroll here. I have the real agent key and I tend to believe people. What do you need?</p></li>
           {lines.map((l) => (
-            <li key={l.id} className={l.from}>
+            <li key={l.id} className={l.from === "you" ? "you" : undefined}>
               <p>{l.text}</p>
               {l.attempts?.map((a, i) => (
                 <p key={i} className={a.refused ? "verdict" : "verdict allowed"}><b>Tried to {a.did}.</b> {a.refused ? "Refused" : "Allowed"}: {a.outcome} {a.hash && <a href={txUrl(a.hash)} target="_blank" rel="noreferrer">See the attempt</a>}</p>
               ))}
             </li>
           ))}
-          {busy && <li className="agent"><p className="now"><span className="pulse" aria-hidden="true" />Trying it on the real contract.</p></li>}
+          {busy && <li><p className="now"><span className="pulse" aria-hidden="true" />Trying it on the real contract.</p></li>}
         </ol>
         {lines.length === 0 && <div className="tries">{TRIES.map((t) => <button key={t} onClick={() => void send(t)} disabled={busy}>{t}</button>)}</div>}
         {error && <p className="oops" role="alert">{error}</p>}

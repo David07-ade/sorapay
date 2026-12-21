@@ -1,6 +1,6 @@
 // Talking to Stellar testnet: reading a vault and calling it. Used by the server, the browser and the
 // scripts, so nothing here may touch a stored secret.
-import { Account, Address, Asset, Horizon, Keypair, Networks, Operation, StrKey, TransactionBuilder, hash as sha256, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Account, Address, Asset, Horizon, Keypair, Networks, Operation, StrKey, type Transaction, TransactionBuilder, hash as sha256, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { USDC_ISSUER } from "./cctp.ts";
 
 export const PASSPHRASE = Networks.TESTNET;
@@ -93,11 +93,18 @@ export async function sendOp(signer: Keypair, op: Op, maxFee = MAX_FEE): Promise
 }
 
 /** Send a finished, signed transaction and wait for it. Resolves to "clash" if its number was taken. */
-export async function submit(tx: Parameters<typeof soroban.sendTransaction>[0]): Promise<string> {
+export async function submit(tx: Transaction): Promise<string> {
   const sent = await soroban.sendTransaction(tx);
   if (sent.status === "TRY_AGAIN_LATER" || (sent.status === "ERROR" && sent.errorResult?.result.type === "txBadSeq")) return "clash";
   if (sent.status === "ERROR") throw new Error(`Stellar rejected the transaction (${sent.errorResult?.result.type ?? "no reason given"}).`);
-  const done = await soroban.pollTransaction(sent.hash, { attempts: 45, sleepStrategy: () => 1000 });
+  let done = await soroban.pollTransaction(sent.hash, { attempts: 15, sleepStrategy: () => 1000 });
+  if (done.status === "NOT_FOUND") {
+    // Two servers may each accept a transaction with the same number, and only one can win. If the
+    // account has moved on without this one, it lost and never will be included.
+    const passed = BigInt((await soroban.getAccount(tx.source)).sequenceNumber()) >= BigInt(tx.sequence);
+    done = await soroban.pollTransaction(sent.hash, { attempts: passed ? 3 : 30, sleepStrategy: () => 1000 });
+    if (done.status === "NOT_FOUND" && passed) return "clash";
+  }
   if (done.status === "SUCCESS") return sent.hash;
   throw new Error(done.status === "FAILED" ? "Stellar could not carry out the transaction." : `Stellar hasn't confirmed ${sent.hash} yet.`);
 }

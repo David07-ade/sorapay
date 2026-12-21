@@ -28,7 +28,7 @@ export function Dashboard({ id }: { id: string }) {
     alive.current = true;
     setNames(remember<Record<string, string>>(`names:${id}`) ?? {});
     setLink(window.location.origin);
-    const secret = savedWallet();
+    const secret = savedWallet("business");
     try { if (secret) setOwner(Keypair.fromSecret(secret)); } catch { /* not a wallet */ }
     load().catch((e: Error) => setError(e.message));
     return () => { alive.current = false; };
@@ -65,7 +65,7 @@ export function Dashboard({ id }: { id: string }) {
     : <p className="now" role="status"><span className="pulse" aria-hidden="true" />Reading the vault from Stellar.</p>;
   const { vault: v, wallets, actions } = data;
   const isOwner = owner?.publicKey() === v.owner;
-  const todo = actions.find((a) => !["ask", "wait", "paused"].includes(a.kind)), waiting = actions.find((a) => a.kind === "wait");
+  const todo = actions.find((a) => !["ask", "wait", "paused"].includes(a.kind)), waiting = actions.find((a) => a.kind === "wait"), asks = actions.filter((a) => a.kind === "ask");
   const ready = v.workers.filter((w) => w.ready).length;
 
   return (
@@ -80,7 +80,7 @@ export function Dashboard({ id }: { id: string }) {
       <section className="agent">
         <div>
           <h2>The agent</h2>
-          <p>{v.paused ? "Paused. It won't do anything until you turn it back on." : todo ? `Next: ${todo.why}` : waiting?.why ?? "Nothing to do."}</p>
+          <p>{v.paused ? "Paused. It won't do anything until you turn it back on." : todo ? `Next: ${todo.why}` : asks.length ? `Waiting for ${asks.map((a) => name("worker" in a ? a.worker : "")).join(", ")} to approve dollars. Send them their link below.` : waiting?.why ?? "Nothing to do."}</p>
           <p className="hint">It checks this vault once a day by itself. You can also run it now.</p>
         </div>
         <button className="go" onClick={() => void runAgent()} disabled={Boolean(busy) || v.paused && !todo}>{busy === "The agent is working." ? "Working…" : "Run the agent now"}</button>

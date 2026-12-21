@@ -50,11 +50,25 @@ async function sendClassic(source: Keypair, ops: xdr.Operation[], signers: Keypa
 /** Demo step 1: accounts for the owner, the agent and three workers. Chi's wallet can't hold dollars yet. */
 export async function openDemoAccounts(session: string): Promise<string> {
   const { owner, agent, workers } = demoKeys(session);
+  // The owner gets its own start from Stellar's faucet and opens the rest, so visitors who arrive
+  // together never wait for one shared account. If the faucet is down, the treasury does it instead.
+  const own = await faucet(owner.publicKey());
   const open = (k: Keypair, xlm: string) => Operation.createAccount({ destination: k.publicKey(), startingBalance: xlm });
-  return sendClassic(treasury(), [
-    open(owner, "12"), open(agent, "12"), ...workers.map((w) => open(w, "3")),
+  return sendClassic(own ? owner : treasury(), [
+    ...(own ? [] : [open(owner, "12")]), open(agent, "12"), ...workers.map((w) => open(w, "3")),
     ...workers.slice(0, 2).map((w) => Operation.changeTrust({ asset: USDC, source: w.publicKey() })),
   ], workers.slice(0, 2));
+}
+
+/** Ask Stellar's test faucet to open an account. False if it couldn't, or it isn't visible soon. */
+async function faucet(address: string): Promise<boolean> {
+  const r = await fetch(`https://friendbot.stellar.org?addr=${address}`, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  if (!r?.ok) return false;
+  for (let i = 0; i < 10; i++) {
+    if (await soroban.getAccount(address).then(() => true, () => false)) return true;
+    await new Promise((f) => setTimeout(f, 800));
+  }
+  return false;
 }
 
 /** Demo step 2: create the vault, with its workers and a payday just over a minute away. */
@@ -149,7 +163,7 @@ export async function sponsoredApproval(worker: string): Promise<string | null> 
   const status = await walletStatus(worker);
   if (status === "ready") return null;
   const sponsor = sponsorKey();
-  if ((await walletStatus(sponsor.publicKey())) === "missing") await fetch(`https://friendbot.stellar.org?addr=${sponsor.publicKey()}`);
+  if ((await walletStatus(sponsor.publicKey())) === "missing") await faucet(sponsor.publicKey());
   const tx = new TransactionBuilder(await horizon.loadAccount(sponsor.publicKey()), { fee: String(Number(BASE_FEE) * 100), networkPassphrase: PASSPHRASE })
     .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: worker }));
   if (status === "missing") tx.addOperation(Operation.createAccount({ destination: worker, startingBalance: "0" }));
@@ -172,7 +186,7 @@ export async function watchedVaults(): Promise<string[]> {
 }
 export async function watch(vault: string): Promise<void> {
   const agent = agentKey();
-  if ((await walletStatus(agent.publicKey())) === "missing") await fetch(`https://friendbot.stellar.org?addr=${agent.publicKey()}`);
+  if ((await walletStatus(agent.publicKey())) === "missing") await faucet(agent.publicKey());
   if ((await watchedVaults()).includes(vault)) return;
   await sendClassic(agent, [Operation.manageData({ name: PREFIX + vault.slice(-12), value: vault })], []);
 }

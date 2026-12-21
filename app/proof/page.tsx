@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import deployment from "@/deployment.json";
-import { contractUrl, dollars, readVault, txUrl } from "@/lib/chain.ts";
+import { createHash } from "node:crypto";
+import { contractUrl, dollars, readVault, soroban, txUrl } from "@/lib/chain.ts";
 import { agentKey } from "@/lib/server.ts";
 import { arcAddress } from "@/lib/bridge.ts";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 const REPO = "https://github.com/David07-ade/sorapay";
 
 const SCORES = [
-  ["Working product", "Run a live payday on the front page: about 14 real transactions on two blockchains, each one linked. No wallet or sign-up.", "/", "Run a live payday"],
+  ["Working product", "Run a live payday on the front page: about a dozen real transactions on two blockchains, each one linked. No wallet or sign-up.", "/", "Run a live payday"],
   ["Innovation", "Payroll tools send money and hope it arrives. SoraPay tests every wallet days before, sets aside pay that can't arrive, and gives its agent a key that can't steal.", "/trick", "Trick the agent"],
   ["Market fit", "For a business that keeps its money on another blockchain and pays people on Stellar. Workers need one link and one tap, and never have to buy any coins.", "/business", "Set up a payroll"],
   ["Code quality", "18 contract tests and separate tests for the agent's decisions and the transfer checks. GitHub builds the contract in public, and the file on Stellar is that same file.", REPO, "Read the code"],
@@ -25,11 +26,13 @@ const RULES = [
 ];
 
 export default async function Proof() {
-  const [vault, code] = await Promise.all([
+  const [vault, live, code] = await Promise.all([
     readVault(deployment.showcase).catch(() => null),
+    // Hash the program the vault is really running, read from Stellar just now.
+    soroban.getContractWasmByContractId(deployment.showcase).then((w) => createHash("sha256").update(w).digest("hex")).catch(() => null),
     fetch(`https://raw.githubusercontent.com/David07-ade/sorapay/contract-build/SHA256SUMS`, { next: { revalidate: 300 } }).then((r) => (r.ok ? r.text() : null)).then((t) => t?.trim().split(/\s+/)[0] ?? null).catch(() => null),
   ]);
-  const same = code === deployment.wasmSha256;
+  const same = code !== null && code === live;
   return (
     <div className="page">
       <h1>Don&rsquo;t take our word for it.</h1>
@@ -48,8 +51,8 @@ export default async function Proof() {
         <h2>Check it yourself</h2>
         <dl className="rules">
           <div><dt>The vault people try to rob</dt><dd><a href={contractUrl(deployment.showcase)}>{deployment.showcase}</a>{vault && <> holds ${dollars(vault.available + vault.owed)} right now.</>}</dd></div>
-          <div><dt>The contract&rsquo;s fingerprint on Stellar</dt><dd className="mono">{deployment.wasmSha256}</dd></div>
-          <div><dt>The file GitHub built from our code</dt><dd>{code ? <><span className="mono">{code}</span><br />{same ? "It's the same file." : "A newer build is on GitHub than the one on Stellar."}</> : <a href={`${REPO}/tree/contract-build`}>See the build on GitHub</a>}</dd></div>
+          <div><dt>The contract&rsquo;s fingerprint on Stellar</dt><dd className="mono">{live ?? "Stellar didn't answer. Reload to try again."}</dd></div>
+          <div><dt>The file GitHub built from our code</dt><dd>{code ? <><span className="mono">{code}</span><br />{same ? "It's the same file." : live && "A newer build is on GitHub than the one on Stellar."}</> : <a href={`${REPO}/tree/contract-build`}>See the build on GitHub</a>}</dd></div>
           <div><dt>When the contract went live</dt><dd><a href={txUrl(deployment.upload)}>Code uploaded</a>, then <a href={txUrl(deployment.deploy)}>vault created</a></dd></div>
           <div><dt>The agent&rsquo;s account</dt><dd><a href={`https://stellar.expert/explorer/testnet/account/${agentKey().publicKey()}`}>{agentKey().publicKey()}</a></dd></div>
           <div><dt>Where the money starts, on Arc</dt><dd><a href={`https://explorer.testnet.arc.io/address/${arcAddress()}`}>{arcAddress()}</a></dd></div>

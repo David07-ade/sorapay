@@ -35,7 +35,7 @@ export function Business() {
 
 function Setup() {
   const router = useRouter();
-  const { wallet, make } = useWallet();
+  const { wallet, make } = useWallet("business");
   const [rows, setRows] = useState<Row[]>([{ id: 1, name: "", address: "", pay: "0.05" }]);
   const [when, setWhen] = useState(() => field(Date.now() + 10 * 60_000));
   const [every, setEvery] = useState(30);
@@ -43,7 +43,7 @@ function Setup() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const mine = remember<string[]>("vaults") ?? [];
-  const edit = (id: number, change: Partial<Row>) => setRows((all) => all.map((r) => (r.id === id ? { ...r, ...change } : r)));
+  const edit = (id: number, change: Partial<Row>) => { setError(""); setRows((all) => all.map((r) => (r.id === id ? { ...r, ...change } : r))); };
   const total = rows.reduce((s, r) => s + (parseDollars(r.pay) ?? 0n), 0n);
 
   const create = async () => {
@@ -54,7 +54,7 @@ function Setup() {
     if (!Number.isFinite(first) || first * 1000 < Date.now() + 60_000) return setError("Choose a first payday at least a minute from now.");
     if (total > TEST_LIMIT) return setError(`This is test money. Keep each payday to $${dollars(TEST_LIMIT)} in total.`);
     try {
-      const saved = savedWallet(), owner = wallet ?? (saved ? Keypair.fromSecret(saved) : make());
+      const saved = savedWallet("business"), owner = wallet ?? (saved ? Keypair.fromSecret(saved) : make());
       setBusy("Opening your business wallet.");
       if ((await walletStatus(owner.publicKey())) === "missing") {
         const r = await fetch(`https://friendbot.stellar.org?addr=${owner.publicKey()}`);

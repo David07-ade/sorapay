@@ -31,6 +31,8 @@ for (let i = 0; i < 90; i++) {
 }
 const held = await Promise.all(demoKeys(session).workers.map(async (w) => (await horizon.loadAccount(w.publicKey())).balances.find((b) => "asset_code" in b && b.asset_code === "USDC")?.balance));
 log("final balances", held.join(" "));
-const ok = held.join() === "0.0600000,0.0500000,0.0700000";
-console.log(ok ? "PASSED" : "FAILED: expected 0.06 0.05 0.07");
+// Pay plus the test cent, which Chi only gets if the wallet was ready before payday.
+const expected = ["0.0600000", "0.0500000", late ? "0.0600000" : "0.0700000"].join(" ");
+const ok = held.join(" ") === expected;
+console.log(ok ? "PASSED" : `FAILED: expected ${expected}`);
 process.exitCode = ok ? 0 : 1;

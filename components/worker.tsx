@@ -10,7 +10,7 @@ type Loaded = { vault: VaultState; wallets: Wallets };
 export const day = (seconds: number) => new Date(seconds * 1000).toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
 
 export function WorkerView({ vault, worker }: { vault: string; worker: string }) {
-  const { wallet } = useWallet();
+  const { wallet } = useWallet("worker");
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");

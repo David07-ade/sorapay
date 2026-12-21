@@ -1,0 +1,7 @@
+contracts
+test
+scripts
+.data
+.env*
+.next
+.playwright-mcp

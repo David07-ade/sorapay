@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const LINKS = [["/", "Live payday"], ["/trick", "Trick the agent"], ["/business", "For business"], ["/proof", "Judges and proof"]] as const;
+// The part in the middle is dropped on phones, so the menu stays on one line.
+const LINKS = [["/", "Live payday", ""], ["/trick", "Trick", " the agent"], ["/business", "Business", ""], ["/proof", "Judges", " and proof"]] as const;
 
 export const Logo = () => (
   <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M7 19a9 9 0 0 1 18 0z" fill="var(--sun)" /><path d="M3 24h26" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></svg>
@@ -16,7 +17,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <a className="skip" href="#main">Skip to content</a>
       <header className="top">
         <Link href="/" className="brand"><Logo />SoraPay</Link>
-        <nav aria-label="Main">{LINKS.map(([href, label]) => <Link key={href} href={href} aria-current={on(href) ? "page" : undefined}>{label}</Link>)}</nav>
+        <nav aria-label="Main">{LINKS.map(([href, label, more]) => <Link key={href} href={href} aria-current={on(href) ? "page" : undefined}>{label}{more && <span className="wide">{more}</span>}</Link>)}</nav>
       </header>
       <main id="main">{children}</main>
       <footer className="foot">

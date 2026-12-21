@@ -1,19 +1,19 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
-import { api, savedWallet, saveWallet } from "@/lib/client.ts";
+import { Keypair, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import { api, savedWallet, saveWallet, type Role } from "@/lib/client.ts";
 import { PASSPHRASE, submit } from "@/lib/chain.ts";
 
 /** This browser's test wallet. `undefined` until it has been looked up. */
-export function useWallet() {
+export function useWallet(role: Role) {
   const [wallet, setWallet] = useState<Keypair | null | undefined>(undefined);
   useEffect(() => {
-    const secret = savedWallet();
+    const secret = savedWallet(role);
     try { setWallet(secret ? Keypair.fromSecret(secret) : null); } catch { setWallet(null); }
-  }, []);
+  }, [role]);
   const make = () => {
     const k = Keypair.random();
-    saveWallet(k.secret());
+    saveWallet(role, k.secret());
     setWallet(k);
     return k;
   };
@@ -24,7 +24,7 @@ export function useWallet() {
 export async function approveDollars(wallet: Keypair): Promise<string | null> {
   const { transaction } = await api<{ transaction: string | null }>("/api/approve", { worker: wallet.publicKey() });
   if (!transaction) return null;
-  const tx = TransactionBuilder.fromXDR(transaction, PASSPHRASE);
+  const tx = TransactionBuilder.fromXDR(transaction, PASSPHRASE) as Transaction;
   tx.sign(wallet);
   try {
     const hash = await submit(tx);

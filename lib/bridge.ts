@@ -29,10 +29,21 @@ export async function burnToStellar(amount: bigint, vault: string): Promise<Hex>
     const hash = await wallet.writeContract({ address: ARC_USDC, abi: erc20Abi, functionName: "approve", args: [ARC_MESSENGER, 20_000_000n > amount ? 20_000_000n : amount] });
     if ((await arc.waitForTransactionReceipt({ hash })).status !== "success") throw new Error("Arc refused the approval.");
   }
-  const hash = await wallet.writeContract({
+  const leave = () => wallet.writeContract({
     address: ARC_MESSENGER, abi: MESSENGER, functionName: "depositForBurnWithHook",
     args: [burn.amount, burn.destinationDomain, burn.mintRecipient, burn.burnToken, burn.destinationCaller, burn.maxFee, burn.minFinalityThreshold, burn.hookData],
   });
+  // Every vault's money leaves from one Arc account, so two transfers can pick the same number. Arc
+  // refuses the second outright, which makes it safe to try again.
+  let hash: Hex | undefined;
+  for (let attempt = 1; !hash; attempt++) {
+    try {
+      hash = await leave();
+    } catch (e) {
+      if (attempt >= 4 || !/nonce|underpriced|already known/i.test(String((e as Error).message))) throw new Error("Arc didn't accept the transfer. Nothing was sent. Try again in a moment.");
+      await new Promise((r) => setTimeout(r, 800 * attempt + Math.random() * 1200));
+    }
+  }
   if ((await arc.waitForTransactionReceipt({ hash })).status !== "success") throw new Error("Arc refused the transfer.");
   return hash;
 }

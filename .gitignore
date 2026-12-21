@@ -9,3 +9,5 @@ target/
 scratch-*
 *.exe
 *.tgz
+*.tsbuildinfo
+.playwright-mcp/

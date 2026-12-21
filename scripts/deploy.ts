@@ -4,7 +4,7 @@
 import "./env.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { Address, Operation, SorobanDataBuilder, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { Address, Operation, SorobanDataBuilder, type Transaction, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { PASSPHRASE, USDC_CONTRACT, arg, contractAddress, ledgerTime, readVault, sendOp, soroban, submit } from "../lib/chain.ts";
 import { attestation, burnToStellar, finishOnStellar } from "../lib/bridge.ts";
 import { NAMES, agentKey, demoKeys, sponsoredApproval, treasury, watch } from "../lib/server.ts";
@@ -19,7 +19,7 @@ console.log("uploaded", upload);
 const code = xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(wasmSha256, "hex") }));
 const renew = new TransactionBuilder(await soroban.getAccount(owner.publicKey()), { fee: "200000", networkPassphrase: PASSPHRASE })
   .addOperation(Operation.extendFootprintTtl({ extendTo: 90 * 17_280 })).setSorobanData(new SorobanDataBuilder().setReadOnly([code]).build()).setTimeout(90).build();
-const renewal = await soroban.prepareTransaction(renew);
+const renewal = (await soroban.prepareTransaction(renew)) as Transaction;
 console.log("renewing the code for 90 days costs", Number(renewal.fee) / 1e7, "XLM");
 renewal.sign(owner);
 console.log("renewed", await submit(renewal));
@@ -29,7 +29,7 @@ const workers = demoKeys("5".repeat(24)).workers;
 for (const w of workers) {
   const approval = await sponsoredApproval(w.publicKey());
   if (!approval) continue;
-  const tx = TransactionBuilder.fromXDR(approval, PASSPHRASE);
+  const tx = TransactionBuilder.fromXDR(approval, PASSPHRASE) as Transaction;
   tx.sign(w);
   if ((await submit(tx)) === "clash") throw new Error("Stellar is busy. Run this again.");
 }

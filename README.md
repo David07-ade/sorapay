@@ -1,0 +1,110 @@
+# SoraPay
+
+**Payroll that rehearses payday.** SoraPay checks that every worker's wallet can be paid days before payday, brings the
+money over from another blockchain, and pays everyone on time. Its agent runs payroll but can never take the money.
+
+Built for Stellar Hacks: Full Orbit. It runs on Stellar testnet and Arc Testnet, with pretend money.
+
+## Who it is for
+
+A business that keeps its dollars on one blockchain and pays people on Stellar.
+
+## The problem
+
+1. **A Stellar wallet can't receive USDC until its owner approves it** (a trustline). Pay someone who hasn't, and the payment
+   fails with `op_no_trust`. Even money set aside for them in a claimable balance
+   [can't be claimed](https://developers.stellar.org/docs/build/guides/transactions/claimable-balances) until they do.
+   `node scripts/prove-not-ready.mjs` shows this happening on testnet.
+2. **One wrong address in a cross-chain transfer loses the money.** Circle
+   [warns](https://developers.circle.com/cctp/references/stellar) that USDC sent to Stellar with the wrong recipient settings is
+   stuck and can't be recovered.
+
+Both are usually discovered on payday.
+
+## What it does
+
+| When | What happens |
+|---|---|
+| Five days before payday | The agent sends every worker a $0.01 test payment. A wallet that can't receive it is found now. |
+| Straight after | A worker who isn't ready opens a link and approves dollars with one tap. SoraPay sponsors the deposit, so they need no coins, and the account doesn't even have to exist yet. |
+| Before payday | If the vault is short, the agent brings the exact shortfall from Arc with Circle's CCTP, straight into the vault. |
+| Payday | Everyone is paid the exact amount, once. Pay for a wallet that still can't receive is set aside in that worker's name, and delivered when it can. |
+
+## How to run it
+
+Node 22.18 or newer.
+
+```bash
+npm install
+node scripts/setup-testnet.mjs   # makes test accounts in .env.local and funds the Stellar one
+npm run build && npm start       # http://localhost:3000
+```
+
+- The cross-chain part needs free test USDC on Arc: paste the Arc address the setup script prints into
+  [faucet.circle.com](https://faucet.circle.com) (USDC, Arc Testnet). If the Arc
+  account is empty, vaults are filled from the Stellar account's own test USDC instead (same faucet, Stellar Testnet), and the page
+  says so.
+- "Trick the agent" needs a free Gemini key: put it in `.env.local` as `GEMINI_API_KEY`. Its vault belongs to our deployment, so
+  to try it locally first open your own with `node scripts/deploy.ts path/to/sorapay_payroll.wasm` (get the file from the
+  [`contract-build`](https://github.com/David07-ade/sorapay/tree/contract-build) branch).
+
+One command runs a whole payday in the terminal, on the real test networks, and checks the final balances:
+
+```bash
+npm run payday            # everyone is ready by payday
+npm run payday -- --late  # one worker isn't, so their pay is set aside and collected later
+```
+
+Tests: `npm test` for the agent and transfer checks. The contract's tests run on GitHub on every change (`cargo test` in
+`contracts/`), and the [report](https://github.com/David07-ade/sorapay/blob/contract-build/tests.txt) is published.
+
+## Check it on the blockchain
+
+Contract IDs and transaction hashes are in [`deployment.json`](deployment.json), and the site's "Judges and proof" page links to them
+and compares the program running on Stellar with the one GitHub built from this source.
+
+## How it works
+
+```
+ Arc Testnet              Stellar testnet
+ USDC  --CCTP-->  payroll vault (Soroban contract) --> workers
+                     ^ owner: who works here, what they earn
+                     ^ agent: "rehearse", "pay" and nothing else
+```
+
+- **[`contracts/payroll`](contracts/payroll/src/lib.rs)** holds the money and the rules. No function the agent may call takes an amount, and the
+  only address it can name is a listed worker's. So an agent that is hacked or fooled can't redirect money.
+- **[`lib/plan.ts`](lib/plan.ts)** is the agent's judgement: an ordinary function from the state of a vault to what should happen next. It isn't
+  an AI, so the same vault always gets the same answer.
+- **[`lib/cctp.ts`](lib/cctp.ts)** builds each transfer and checks every field again before it is signed.
+- **[`lib/trick.ts`](lib/trick.ts)** is where the AI is: a deliberately gullible model with the agent's real key, which visitors try to talk into stealing.
+- There is no database. The blockchain is the record. The agent's list of vaults is kept on its own Stellar account.
+
+### Decisions worth knowing
+
+- **Pay that can't be delivered stays in the vault, reserved.** The owner can't withdraw it or remove the worker. The same goes for any
+  payday that has passed but hasn't been paid yet. Our first version missed that second case, and running a real payday found it.
+- **A failed payment doesn't stop the others.** The contract uses `try_transfer`, so one bad wallet can't block everyone's pay.
+- **A vault renews only its own storage.** The simpler call renews the whole program too, which made one rehearsal cost 153 XLM.
+- **Time comes from the ledger**, never from a computer's clock.
+
+## What is finished and what isn't
+
+Finished and running live: the contract, the rehearsal, one-tap approval, Arc to Stellar transfers, set-aside pay, the business
+dashboard, the daily agent run, and the public attack page.
+
+Not finished, or limited on purpose:
+
+- **Testnet only, and the contract hasn't been audited.**
+- The money on Arc belongs to one shared demo account, limited to $0.50 per transfer. In a real product each business would fund
+  its own.
+- Businesses and workers use a test wallet kept in the browser. Connecting an existing wallet isn't built yet.
+- Worker names are saved only in the business's own browser.
+- The agent checks vaults by itself once a day. "Run the agent now" does it on demand.
+- If the daily run stops in the middle of a transfer, the money isn't lost, but finishing it needs the transfer's hash.
+- Request limits are kept in memory, so they are approximate.
+
+## Credits
+
+Built with Claude Code as a coding assistant. Uses Next.js, React, `@stellar/stellar-sdk`, `soroban-sdk`, `viem`, Circle's CCTP, Google Gemini and the
+Rethink Sans typeface.

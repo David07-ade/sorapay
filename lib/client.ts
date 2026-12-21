@@ -23,10 +23,12 @@ export async function api<T>(path: string, data?: unknown): Promise<T> {
 export const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
 export const randomId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-const WALLET = "sorapay-test-wallet";
+/** One browser can be both a business and a worker, so each keeps its own wallet. */
+export type Role = "business" | "worker";
+const held: Partial<Record<Role, string>> = {}; // for private windows, where nothing can be saved
 /** The secret of this browser's test wallet, or null. It only ever holds pretend money. */
-export const savedWallet = () => { try { return localStorage.getItem(WALLET); } catch { return null; } };
-export const saveWallet = (secret: string) => { try { localStorage.setItem(WALLET, secret); } catch { /* private window: the wallet lasts until the page closes */ } };
+export const savedWallet = (role: Role) => { try { return localStorage.getItem(`sorapay-${role}-wallet`) ?? held[role] ?? null; } catch { return held[role] ?? null; } };
+export const saveWallet = (role: Role, secret: string) => { held[role] = secret; try { localStorage.setItem(`sorapay-${role}-wallet`, secret); } catch { /* kept in `held` until the page closes */ } };
 
 export function remember<T>(key: string, value?: T): T | null {
   try {

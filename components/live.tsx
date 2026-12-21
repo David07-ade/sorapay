@@ -97,6 +97,7 @@ export function Live() {
         if (paid && out.vault.workers.every((w) => w.waiting === 0n)) {
           setNow("");
           setPhase("done");
+          try { sessionStorage.removeItem(STORE); } catch { /* private window */ }
           return;
         }
         if (out.done.action.kind === "wait") {
