@@ -1,0 +1,7 @@
+{
+  "network": "testnet",
+  "vault": "CBS5C67OJ43UVQYZRUQSLIX6H4IKAG3ZJVDFHTLHSLYNTVHAVTPNR4TH",
+  "wasmSha256": "ed5244253bc03f579be7d52f937e8ea1f03dd843eab7b6c8c631575a1ce95b36",
+  "upload": "46c68b49b9a91f0afb6e1057a5e8fd42fe14a7b73eb8ca6a74fc3dae97d33e21",
+  "deploy": "d51cb0e1826ba5bc4d2574de930885d3869f2aa010e10ac8ac87290769155285"
+}
