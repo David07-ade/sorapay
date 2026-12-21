@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Address, Keypair, Operation, StrKey } from "@stellar/stellar-sdk";
 import deployment from "@/deployment.json";
 import { api, remember, savedWallet, short } from "@/lib/client.ts";
@@ -44,7 +44,9 @@ function Setup() {
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const mine = remember<string[]>("vaults") ?? [];
+  const [mine, setMine] = useState<string[]>([]);
+  useEffect(() => setMine(remember<string[]>("vaults") ?? []), []);
+  const forget = (id: string) => setMine(remember("vaults", mine.filter((v) => v !== id)) ?? []);
   const edit = (id: number, change: Partial<Row>) => { setError(""); setRows((all) => all.map((r) => (r.id === id ? { ...r, ...change } : r))); };
   const total = rows.reduce((s, r) => s + (parseDollars(r.pay) ?? 0n), 0n);
 
@@ -84,9 +86,18 @@ function Setup() {
 
   return (
     <>
+      {useSearchParams().get("closed") && <p className="good" role="status">The payroll is closed, and its spare money is back in your business wallet.</p>}
       <h1>Set up a payroll</h1>
       <p className="lead">Say who works for you, what they earn and when payday is. That list is locked into a contract only you can change, and the agent takes it from there. Test money only.</p>
-      {mine.length > 0 && <p className="mine">Your vaults: {mine.map((v) => <Link key={v} href={`/app/payroll?vault=${v}`}>{short(v)}</Link>)}</p>}
+      {mine.length > 0 && (
+        <section className="panel mine">
+          <h2>Your payrolls</h2>
+          <ul>{mine.map((v) => (
+            <li key={v}><Link href={`/app/payroll?vault=${v}`} className="address">{short(v)}</Link>
+              <span className="row"><Link className="small plain" href={`/app/payroll?vault=${v}`}>Open</Link><button type="button" className="small plain" onClick={() => { if (confirm("Take this payroll off your list? It stays on the blockchain. To stop it and take back its spare money, open it and press Close payroll.")) forget(v); }} aria-label={`Remove ${short(v)} from the list`}>Remove</button></span></li>
+          ))}</ul>
+        </section>
+      )}
       <form className="setup" onSubmit={(e) => { e.preventDefault(); void create(); }} noValidate>
         <fieldset disabled={Boolean(busy)}>
           <section className="panel">

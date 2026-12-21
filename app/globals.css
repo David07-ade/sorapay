@@ -142,7 +142,8 @@ fieldset > .panel { justify-self: stretch; } .setup .panel { justify-items: star
 .rows li { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .rows li .oops { grid-column: 1 / -1; }
 .rows .row { min-height: 50px; } .total { font-size: 1.12rem; }
-.mine { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.mine { display: grid; gap: 10px; } .mine h2 { font-size: 1.2rem; } .mine li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.small.danger { color: var(--bad); border-color: var(--bad); } .small.plain:is(a) { display: inline-flex; text-decoration: none; }
 .title { display: grid; gap: 6px; } .title p { color: var(--ink-2); font-size: 1.1rem; }
 .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--round); }
 .facts div { padding: 18px 22px; } .facts div + div { border-left: 1px solid var(--line); }

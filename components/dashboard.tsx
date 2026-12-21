@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Keypair } from "@stellar/stellar-sdk";
+import { useRouter } from "next/navigation";
+import { Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { api, remember, savedWallet, short } from "@/lib/client.ts";
-import { arg, call, cents, contractUrl, dollars, parseDollars, txUrl, type VaultState } from "@/lib/chain.ts";
+import { PASSPHRASE, USDC, arg, call, cents, contractUrl, dollars, parseDollars, soroban, submit, txUrl, view, walletStatus, type VaultState } from "@/lib/chain.ts";
 import type { Action, Wallets } from "@/lib/plan.ts";
 import type { Done } from "@/lib/server.ts";
 import { Clock } from "./clock.tsx";
@@ -118,7 +119,28 @@ function Owner({ v, owner, busy, work, say, names, setNames }: {
   v: VaultState; owner: Keypair; busy: string; work: (what: string, job: () => Promise<void>) => Promise<void>;
   say: (text: string, hash?: string) => void; names: Record<string, string>; setNames: (n: Record<string, string>) => void;
 }) {
+  const router = useRouter();
   const [who, setWho] = useState({ name: "", address: "", pay: "0.05" });
+  /**
+   * A contract can't be erased from the blockchain, so closing means: stop the agent, take back the money
+   * nobody is owed, and drop the vault from this browser's list. Pay already owed stays for the workers.
+   */
+  const close = () => work("Closing the payroll.", async () => {
+    if (!v.paused) say("The agent is stopped.", (await call(owner, v.id, "set_paused", [arg.flag(true)])).hash);
+    const spare = await view<bigint>(v.id, "available");
+    if (spare > 0n) {
+      // The business wallet must say yes to dollars before it can take them back.
+      if ((await walletStatus(owner.publicKey())) !== "ready") {
+        const tx = new TransactionBuilder(await soroban.getAccount(owner.publicKey()), { fee: "10000", networkPassphrase: PASSPHRASE }).addOperation(Operation.changeTrust({ asset: USDC })).setTimeout(90).build();
+        tx.sign(owner);
+        if ((await submit(tx)) === "clash") throw new Error("Stellar is busy. Press Close payroll again.");
+      }
+      say(`$${dollars(spare)} came back to the business wallet.`, (await call(owner, v.id, "withdraw", [arg.amount(spare)])).hash);
+    }
+    remember("vaults", (remember<string[]>("vaults") ?? []).filter((id) => id !== v.id));
+    if (v.owed > 0n) say(`$${dollars(v.owed)} stays in the vault, because workers are owed it. They can still collect it.`);
+    else router.push("/app/payroll?closed=1");
+  });
   const add = () => work("Updating the payroll.", async () => {
     const address = who.address.trim(), pay = parseDollars(who.pay);
     if (!who.name.trim()) throw new Error("Add their name.");
@@ -142,6 +164,7 @@ function Owner({ v, owner, busy, work, say, names, setNames }: {
       </form>
       <div className="row">
         <button className="small plain" disabled={Boolean(busy)} onClick={() => void work(v.paused ? "Turning the agent back on." : "Pausing the agent.", async () => say(v.paused ? "The agent is back on." : "The agent is paused.", (await call(owner, v.id, "set_paused", [arg.flag(!v.paused)])).hash))}>{v.paused ? "Turn the agent back on" : "Pause the agent"}</button>
+        <button className="small plain danger" disabled={Boolean(busy)} onClick={() => { if (confirm("Close this payroll? The agent stops, spare money comes back to you, and it leaves your list. Pay workers are already owed stays for them.")) void close(); }}>Close payroll</button>
       </div>
     </section>
   );

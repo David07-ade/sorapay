@@ -41,6 +41,7 @@ export default function Docs() {
             <li>Send each worker their link from the payroll page. The page shows who is ready.</li>
             <li>Press <b>Run the agent now</b>, or leave it. The agent visits every payroll once a day at 08:00 UTC.</li>
           </ol>
+          <p>Finished with one? Open it and press <b>Close payroll</b>. The agent stops and money nobody is owed comes back to your business wallet. Pay a worker is already owed stays in the vault for them. A contract can&rsquo;t be erased from a blockchain, so the vault itself remains, paused.</p>
           <p>The shared test money covers up to $0.45 a payday, for a vault&rsquo;s first {FREE_PAYDAYS} paydays. After that, send the vault test USDC yourself from <a href="https://faucet.circle.com">Circle&rsquo;s faucet</a>.</p></section>
 
         <section id="paid"><h2>Get paid</h2>
