@@ -29,10 +29,14 @@ fn world() -> World {
     asset.issuer().set_flag(IssuerFlags::RevocableFlag);
     let token = TokenClient::new(&env, &asset.address());
     let admin = StellarAssetClient::new(&env, &asset.address());
-    let id = env.register(Payroll, (&owner, &agent, &asset.address(), START + MONTH, MONTH));
+    let id = env.register(Payroll, (&owner, &agent, &asset.address(), START + MONTH, MONTH, none(&env)));
     let vault = PayrollClient::new(&env, &id);
     admin.mint(&id, &(1_000 * DOLLAR));
     World { env, vault, token, admin, owner, agent }
+}
+
+fn none(env: &Env) -> Vec<(Address, i128)> {
+    Vec::new(env)
 }
 
 impl World {
@@ -248,6 +252,33 @@ fn an_underfunded_vault_refuses_and_still_owes() {
     assert_eq!(w.vault.try_pay(&ada), Err(Ok(Error::NotEnoughMoney)));
     w.admin.mint(&w.vault.address, &DOLLAR);
     assert!(w.vault.pay(&ada), "paid once the money arrives");
+}
+
+#[test]
+fn a_vault_can_start_with_its_workers() {
+    let w = world();
+    let (ada, ben) = (Address::generate(&w.env), Address::generate(&w.env));
+    let list = Vec::from_array(&w.env, [(ada.clone(), DOLLAR), (ben.clone(), 2 * DOLLAR), (ada.clone(), 3 * DOLLAR)]);
+    let id = w.env.register(Payroll, (&w.owner, &w.agent, &w.token.address, START + MONTH, MONTH, list));
+    let vault = PayrollClient::new(&w.env, &id);
+    assert_eq!(vault.workers().len(), 2, "listing someone twice updates them");
+    assert_eq!(vault.worker(&ada).pay, 3 * DOLLAR);
+    assert_eq!(vault.worker(&ben).pay, 2 * DOLLAR);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #4)")]
+fn a_vault_cannot_start_with_unpaid_work() {
+    let w = world();
+    let list = Vec::from_array(&w.env, [(Address::generate(&w.env), 0)]);
+    w.env.register(Payroll, (&w.owner, &w.agent, &w.token.address, START + MONTH, MONTH, list));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #5)")]
+fn paydays_must_be_some_time_apart() {
+    let w = world();
+    w.env.register(Payroll, (&w.owner, &w.agent, &w.token.address, START, 0u64, none(&w.env)));
 }
 
 #[test]

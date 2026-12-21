@@ -101,6 +101,7 @@ pub struct Payroll;
 
 #[contractimpl]
 impl Payroll {
+    /// `workers` is the starting list of who works here and what each earns; it may be empty.
     pub fn __constructor(
         env: Env,
         owner: Address,
@@ -108,6 +109,7 @@ impl Payroll {
         token: Address,
         first_payday: u64,
         interval: u64,
+        workers: Vec<(Address, i128)>,
     ) {
         if interval == 0 {
             panic_with_error!(&env, Error::BadSchedule);
@@ -116,6 +118,11 @@ impl Payroll {
         env.storage().instance().set(&Key::Config, &config);
         env.storage().instance().set(&Key::List, &Vec::<Address>::new(&env));
         env.storage().instance().set(&Key::Reserved, &0i128);
+        for (worker, pay) in workers.iter() {
+            if let Err(error) = put_worker(&env, &config, &worker, pay) {
+                panic_with_error!(&env, error);
+            }
+        }
     }
 
     // ---- owner ----
@@ -125,32 +132,7 @@ impl Payroll {
     pub fn set_worker(env: Env, worker: Address, pay: i128) -> Result<(), Error> {
         let config = Self::config(env.clone());
         config.owner.require_auth();
-        if pay <= 0 {
-            return Err(Error::BadAmount);
-        }
-        // The vault paying itself would mark someone as paid without any money leaving.
-        if worker == env.current_contract_address() {
-            return Err(Error::NotAWorker);
-        }
-        let record = match load(&env, &worker) {
-            // A change must not touch a payday that has already happened.
-            Ok(existing) if existing.next_due < paydays_passed(&env, &config) => {
-                return Err(Error::PayIsWaiting)
-            }
-            Ok(existing) => Worker { pay, ..existing },
-            Err(_) => {
-                let mut list = Self::workers(env.clone());
-                if list.len() >= MAX_WORKERS {
-                    return Err(Error::TooManyWorkers);
-                }
-                list.push_back(worker.clone());
-                env.storage().instance().set(&Key::List, &list);
-                let next_due = paydays_passed(&env, &config);
-                Worker { pay, next_due, waiting: 0, rehearsed: 0, ready: false }
-            }
-        };
-        save(&env, &worker, &record);
-        Ok(())
+        put_worker(&env, &config, &worker, pay)
     }
 
     /// Remove a worker. Refused while pay is set aside for them or a past payday is unpaid, so
@@ -302,6 +284,33 @@ impl Payroll {
         let config = Self::config(env.clone());
         config.first_payday + u64::from(paydays_passed(&env, &config)) * config.interval
     }
+}
+
+fn put_worker(env: &Env, config: &Config, worker: &Address, pay: i128) -> Result<(), Error> {
+    if pay <= 0 {
+        return Err(Error::BadAmount);
+    }
+    // The vault paying itself would mark someone as paid without any money leaving.
+    if *worker == env.current_contract_address() {
+        return Err(Error::NotAWorker);
+    }
+    let passed = paydays_passed(env, config);
+    let record = match load(env, worker) {
+        // A change must not touch a payday that has already happened.
+        Ok(existing) if existing.next_due < passed => return Err(Error::PayIsWaiting),
+        Ok(existing) => Worker { pay, ..existing },
+        Err(_) => {
+            let mut list = Payroll::workers(env.clone());
+            if list.len() >= MAX_WORKERS {
+                return Err(Error::TooManyWorkers);
+            }
+            list.push_back(worker.clone());
+            env.storage().instance().set(&Key::List, &list);
+            Worker { pay, next_due: passed, waiting: 0, rehearsed: 0, ready: false }
+        }
+    };
+    save(env, worker, &record);
+    Ok(())
 }
 
 fn agent_only(env: &Env) -> Result<Config, Error> {
