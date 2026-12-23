@@ -84,9 +84,9 @@ export function MyWallet() {
             <div className="pass"><span>{own ? `${own.name} wallet` : "Test wallet"}</span><b>{money ? `$${dollars(money.balance)}` : "…"}</b><span className="address">{address}</span></div>
             {typeof checked === "number" && <p className="hint" role="status" key={checked}>Checked on Stellar at {new Date(checked).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", second: "2-digit" })}.</p>}
             <div className="row"><Copy text={address!} label="Copy address" /><button type="button" className="small plain" disabled={checked === "busy"} onClick={async () => { setError(""); setChecked("busy"); await Promise.all([load(), new Promise((r) => setTimeout(r, 600))]); setChecked((c) => (c === "busy" ? "" : c)); }}>{checked === "busy" ? "Checking…" : "Refresh"}</button><a href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">See it on Stellar</a>
-              {own ? <button type="button" className="small plain" onClick={() => void disconnect()}>Disconnect</button>
-                : <button type="button" className="small plain" disabled={linking} onClick={() => void connect()}>{linking ? "Opening…" : "Use my own wallet"}</button>}</div>
-            {own && <p className="hint">Disconnecting only forgets it here. Your wallet and its money stay yours, and you can connect it again any time.</p>}
+              {!own && <button type="button" className="small plain" disabled={linking} onClick={() => void connect()}>{linking ? "Opening…" : "Use my own wallet"}</button>}</div>
+            {own && <div className="linked"><p><span className="dot" aria-hidden="true" /><b>Connected with {own.name}</b><span>Disconnecting only forgets it here. Your wallet and its money stay yours, and you can connect it again any time.</span></p>
+              <button type="button" className="plain" onClick={() => void disconnect()}>Disconnect</button></div>}
           </div>
           <ol className="steps">
             <li className="done"><Icon name="check" /><div><h2>{own ? "Wallet connected" : "Wallet made"}</h2><p>Its address is <span className="address">{short(address!)}</span>.</p></div></li>
