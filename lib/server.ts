@@ -3,7 +3,7 @@
 // There is no database. The blockchain is the record of every vault, and the throwaway accounts a live
 // demo needs are derived from its session id and a server secret, so nothing has to be stored.
 import { createHash, createHmac } from "node:crypto";
-import { Address, BASE_FEE, Keypair, Operation, StrKey, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
+import { Address, Asset, BASE_FEE, Keypair, Operation, StrKey, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
 import deployment from "../deployment.json" with { type: "json" };
 import { PASSPHRASE, Refused, USDC, USDC_CONTRACT, arg, call, contractAddress, horizon, ledgerTime, readVault, sendOp, soroban, submit, walletStatus, type VaultState } from "./chain.ts";
 import { FREE_PAYDAYS, plan, type Action, type Wallets } from "./plan.ts";
@@ -177,6 +177,33 @@ export async function sponsoredApproval(worker: string): Promise<string | null> 
   built.sign(sponsor);
   return built.toXDR();
 }
+
+/**
+ * Test XLM for a wallet's fees. A wallet that doesn't exist yet gets one from Stellar's faucet. One that
+ * exists but is nearly empty (a wallet whose account SoraPay opened when it approved dollars starts with
+ * none) gets a small top-up from a sponsor account. Testnet only, so this is free money.
+ */
+export async function gas(address: string): Promise<"funded" | "topped-up" | "enough"> {
+  const account = await horizon.loadAccount(address).catch((e: { response?: { status?: number } }) => { if (e.response?.status === 404) return null; throw e; });
+  if (!account) {
+    if (!(await faucet(address))) throw new Error("Stellar's test faucet is busy. Try again in a minute.");
+    return "funded";
+  }
+  const xlm = Number(account.balances.find((b) => b.asset_type === "native")?.balance ?? 0);
+  if (xlm >= GAS_FLOOR) return "enough";
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const sponsor = sponsorKey(Math.floor(Math.random() * SPONSORS));
+    if ((await walletStatus(sponsor.publicKey())) === "missing") await faucet(sponsor.publicKey());
+    const tx = new TransactionBuilder(await horizon.loadAccount(sponsor.publicKey()), { fee: String(Number(BASE_FEE) * 100), networkPassphrase: PASSPHRASE })
+      .addOperation(Operation.payment({ destination: address, asset: Asset.native(), amount: GAS_TOP_UP })).setTimeout(90).build();
+    tx.sign(sponsor);
+    if ((await submit(tx)) !== "clash") return "topped-up";
+  }
+  throw new Error("Stellar is busy. Try again in a moment.");
+}
+/** Below this many XLM a wallet gets a top-up; creating a payroll costs well under one. */
+export const GAS_FLOOR = 5;
+const GAS_TOP_UP = "10";
 
 // ---- which vaults the agent looks after, kept on its own Stellar account ----
 

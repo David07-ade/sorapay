@@ -15,6 +15,9 @@ Live at **[sorapay.vercel.app](https://sorapay.vercel.app)**. Press "Open the ap
 and needs no wallet or sign-up. The site also has [docs](https://sorapay.vercel.app/docs), a [whitepaper](https://sorapay.vercel.app/whitepaper),
 a page [for the judges](https://sorapay.vercel.app/judges) and a [proof page](https://sorapay.vercel.app/proof).
 
+To be the business or the worker yourself, open **My wallet**: make a test wallet in one tap, or connect your own Stellar
+wallet set to Testnet. Albedo works in any browser, phones included, with nothing to install.
+
 ## The problem
 
 1. **A Stellar wallet can't receive USDC until its owner approves it** (a trustline). Pay someone who hasn't, and the payment
@@ -104,7 +107,7 @@ Not finished, or limited on purpose:
 - **Testnet only, and the contract hasn't been audited.**
 - The money on Arc belongs to one shared demo account, limited to $0.50 per transfer. In a real product each business would fund
   its own.
-- Businesses and workers use a test wallet kept in the browser. Connecting an existing wallet isn't built yet.
+- Wallets can be a one-tap test wallet kept in the browser, or your own Stellar wallet (Varial, formerly Freighter, xBull, Lobstr, Albedo and others) connected through [Stellar Wallets Kit](https://stellarwalletskit.dev). A connected wallet signs everything itself; SoraPay never sees its keys.
 - The shared test money covers a vault's first five paydays, so a daily payroll can't use it all up. After that, send the vault test USDC.
 - Worker names are saved only in the business's own browser.
 - The agent checks vaults by itself once a day. "Run the agent now" does it on demand.

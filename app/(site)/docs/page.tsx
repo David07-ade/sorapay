@@ -37,7 +37,7 @@ export default function Docs() {
           <ol>
             <li>Open <Link href="/app/payroll">Payroll</Link> and choose the first payday, then how often: every day, week, two weeks or 30 days.</li>
             <li>Add each worker&rsquo;s name, wallet address and pay. If you don&rsquo;t have an address, use a pretend worker.</li>
-            <li>Press <b>Create payroll</b>. This makes a vault on Stellar that only your browser&rsquo;s business wallet can change.</li>
+            <li>Press <b>Create payroll</b>. This makes a vault on Stellar that only your wallet can change: your connected wallet, or this browser&rsquo;s business test wallet.</li>
             <li>Send each worker their link from the payroll page. The page shows who is ready.</li>
             <li>Press <b>Run the agent now</b>, or leave it. The agent visits every payroll once a day at 08:00 UTC.</li>
           </ol>
@@ -46,11 +46,11 @@ export default function Docs() {
 
         <section id="paid"><h2>Get paid</h2>
           <ol>
-            <li>Open <Link href="/app/wallet">My wallet</Link> and press <b>Create my test wallet</b>. That also lets it receive dollars.</li>
+            <li>Open <Link href="/app/wallet">My wallet</Link>. Press <b>Create my test wallet</b>, or <b>Connect my own wallet</b> to use Varial (formerly Freighter), xBull, Lobstr or Albedo, set to Testnet. Then let it receive dollars: one tap, and SoraPay pays the deposit.</li>
             <li>Copy the address and send it to whoever pays you.</li>
             <li>On payday the money arrives by itself. If your wallet wasn&rsquo;t ready, the pay waits for you and nobody else can take it.</li>
           </ol>
-          <p>The wallet is kept in the browser that made it. Clearing that browser&rsquo;s data deletes it.</p></section>
+          <p>A test wallet is kept in the browser that made it, and clearing that browser&rsquo;s data deletes it. Your own wallet stays yours: <b>Disconnect</b> only makes SoraPay forget it, and you can connect it again from any device.</p></section>
 
         <section id="agent"><h2>What the agent does</h2>
           <p>Each time it looks at a vault, it does the first of these that applies:</p>

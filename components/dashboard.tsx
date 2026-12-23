@@ -2,14 +2,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
-import { api, remember, savedWallet, short } from "@/lib/client.ts";
-import { PASSPHRASE, USDC, arg, call, cents, contractUrl, dollars, parseDollars, soroban, submit, txUrl, view, walletStatus, type VaultState } from "@/lib/chain.ts";
+import { Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { api, remember, short } from "@/lib/client.ts";
+import { PASSPHRASE, USDC, arg, call, cents, contractUrl, dollars, parseDollars, signWith, soroban, submit, txUrl, view, walletStatus, type Signer, type VaultState } from "@/lib/chain.ts";
 import type { Action, Wallets } from "@/lib/plan.ts";
 import type { Done } from "@/lib/server.ts";
 import { Clock } from "./clock.tsx";
 import { Mark, look } from "./payslip.tsx";
-import { Copy } from "./wallet.tsx";
+import { Copy, testWallet, useWallet } from "./wallet.tsx";
 import { day } from "./worker.tsx";
 
 type Loaded = { vault: VaultState; wallets: Wallets; actions: Action[] };
@@ -22,15 +22,13 @@ export function Dashboard({ id }: { id: string }) {
   const [log, setLog] = useState<Array<{ text: string; href?: string; bad?: boolean }>>([]);
   const [link, setLink] = useState("");
   const [names, setNames] = useState<Record<string, string>>({});
-  const [owner, setOwner] = useState<Keypair | null>(null);
+  const { wallet: owner, own } = useWallet("business");
   const alive = useRef(true);
   const load = useCallback(() => api<Loaded>(`/api/vault/${id}`).then((d) => { if (alive.current) { setData(d); setAt(Date.now()); } return d; }), [id]);
   useEffect(() => {
     alive.current = true;
     setNames(remember<Record<string, string>>(`names:${id}`) ?? {});
     setLink(window.location.origin);
-    const secret = savedWallet("business");
-    try { if (secret) setOwner(Keypair.fromSecret(secret)); } catch { /* not a wallet */ }
     load().catch((e: Error) => setError(e.message));
     return () => { alive.current = false; };
   }, [id, load]);
@@ -66,6 +64,8 @@ export function Dashboard({ id }: { id: string }) {
     : <p className="now" role="status"><span className="pulse" aria-hidden="true" />Reading the vault from Stellar.</p>;
   const { vault: v, wallets, actions } = data;
   const isOwner = owner?.publicKey() === v.owner;
+  // Made with this browser's test wallet while a connected wallet is in use: say how to get back to it.
+  const byTest = !isOwner && own && testWallet("business")?.publicKey() === v.owner;
   const todo = actions.find((a) => !["ask", "wait", "paused"].includes(a.kind)), waiting = actions.find((a) => a.kind === "wait"), asks = actions.filter((a) => a.kind === "ask");
   const ready = v.workers.filter((w) => w.ready).length;
 
@@ -109,14 +109,16 @@ export function Dashboard({ id }: { id: string }) {
         })}
       </ul>
       </section>
-      {isOwner ? <Owner {...{ v, owner: owner!, busy, work, say, names, setNames }} /> : <p className="hint">Only the business that created this vault can change it. You&rsquo;re looking at it as a visitor.</p>}
+      {isOwner ? <Owner {...{ v, owner: owner!, busy, work, say, names, setNames }} /> : byTest
+        ? <p className="hint">You made this payroll with your test wallet, and {own.name} is connected now. To change it, <Link href="/app/wallet">disconnect {own.name}</Link> to go back to your test wallet.</p>
+        : <p className="hint">Only the business that created this vault can change it. You&rsquo;re looking at it as a visitor.</p>}
       <p className="hint"><a href={contractUrl(id)} target="_blank" rel="noreferrer">See this vault on the blockchain</a> or <Link href="/app/payroll">set up another</Link>.</p>
     </>
   );
 }
 
 function Owner({ v, owner, busy, work, say, names, setNames }: {
-  v: VaultState; owner: Keypair; busy: string; work: (what: string, job: () => Promise<void>) => Promise<void>;
+  v: VaultState; owner: Signer; busy: string; work: (what: string, job: () => Promise<void>) => Promise<void>;
   say: (text: string, hash?: string) => void; names: Record<string, string>; setNames: (n: Record<string, string>) => void;
 }) {
   const router = useRouter();
@@ -131,8 +133,7 @@ function Owner({ v, owner, busy, work, say, names, setNames }: {
     if (spare > 0n) {
       // The business wallet must say yes to dollars before it can take them back.
       if ((await walletStatus(owner.publicKey())) !== "ready") {
-        const tx = new TransactionBuilder(await soroban.getAccount(owner.publicKey()), { fee: "10000", networkPassphrase: PASSPHRASE }).addOperation(Operation.changeTrust({ asset: USDC })).setTimeout(90).build();
-        tx.sign(owner);
+        const tx = await signWith(owner, new TransactionBuilder(await soroban.getAccount(owner.publicKey()), { fee: "10000", networkPassphrase: PASSPHRASE }).addOperation(Operation.changeTrust({ asset: USDC })).setTimeout(90).build());
         if ((await submit(tx)) === "clash") throw new Error("Stellar is busy. Press Close payroll again.");
       }
       say(`$${dollars(spare)} came back to the business wallet.`, (await call(owner, v.id, "withdraw", [arg.amount(spare)])).hash);

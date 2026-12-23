@@ -8,7 +8,7 @@ import { Robot, VaultDoor } from "./trick.tsx";
 import { useWallet } from "./wallet.tsx";
 
 export function Overview() {
-  const { wallet } = useWallet("worker");
+  const { wallet, own } = useWallet("worker");
   const [vaults, setVaults] = useState<string[]>([]);
   useEffect(() => setVaults(remember<string[]>("vaults") ?? []), []);
   return (
@@ -24,7 +24,7 @@ export function Overview() {
           <span className="door-words"><b>Trick the agent</b><span>Talk a gullible AI into stealing the payroll.</span></span>
         </Link>
         <Link href="/app/payroll" className="door door-small"><Icon name="payroll" size={34} /><span className="door-words"><b>Set up a payroll</b><span>{vaults.length ? `You have ${vaults.length}. Open one, or add another.` : "Pay people every day, week or month."}</span></span></Link>
-        <Link href="/app/wallet" className="door door-small"><Icon name="wallet" size={34} /><span className="door-words"><b>{wallet ? "My test wallet" : "Create a test wallet"}</b><span>{wallet ? <span className="address">{short(wallet.publicKey())}</span> : "One tap. It lets you be the worker and get paid."}</span></span></Link>
+        <Link href="/app/wallet" className="door door-small"><Icon name="wallet" size={34} /><span className="door-words"><b>{own ? "My wallet" : wallet ? "My test wallet" : "Get a wallet"}</b><span>{wallet ? <span className="address">{short(wallet.publicKey())}</span> : "Make a test wallet in one tap, or connect your own. Be the worker and get paid."}</span></span></Link>
       </div>
     </>
   );

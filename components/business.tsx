@@ -4,11 +4,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Address, Keypair, Operation, StrKey } from "@stellar/stellar-sdk";
 import deployment from "@/deployment.json";
-import { api, remember, savedWallet, short } from "@/lib/client.ts";
-import { USDC_CONTRACT, arg, contractAddress, dollars, parseDollars, sendOp, walletStatus } from "@/lib/chain.ts";
+import { api, remember, short } from "@/lib/client.ts";
+import { USDC_CONTRACT, arg, contractAddress, dollars, parseDollars, sendOp } from "@/lib/chain.ts";
 import { FREE_PAYDAYS } from "@/lib/plan.ts";
 import { Dashboard } from "./dashboard.tsx";
-import { useWallet } from "./wallet.tsx";
+import { testWallet, useWallet } from "./wallet.tsx";
 
 type Row = { id: number; name: string; address: string; pay: string };
 const EVERY = [["Every day", 1], ["Every week", 7], ["Every two weeks", 14], ["Every 30 days", 30]] as const;
@@ -37,7 +37,7 @@ export function Business() {
 function Setup() {
   const router = useRouter();
   const invited = useSearchParams().get("worker") ?? "";
-  const { wallet, make } = useWallet("business");
+  const { wallet, own, make } = useWallet("business");
   const [rows, setRows] = useState<Row[]>([StrKey.isValidEd25519PublicKey(invited) ? { id: 1, name: "Me", address: invited, pay: "0.05" } : { id: 1, name: "", address: "", pay: "0.05" }]);
   const [when, setWhen] = useState(() => field(Date.now() + 10 * 60_000));
   const [every, setEvery] = useState(30);
@@ -58,14 +58,12 @@ function Setup() {
     if (!Number.isFinite(first) || first * 1000 < Date.now() + 60_000) return setError("Choose a first payday at least a minute from now.");
     if (total > TEST_LIMIT) return setError(`This is test money. Keep each payday to $${dollars(TEST_LIMIT)} in total.`);
     try {
-      const saved = savedWallet("business"), owner = wallet ?? (saved ? Keypair.fromSecret(saved) : make());
-      setBusy("Opening your business wallet.");
-      if ((await walletStatus(owner.publicKey())) === "missing") {
-        const r = await fetch(`https://friendbot.stellar.org?addr=${owner.publicKey()}`);
-        if (!r.ok) throw new Error("Stellar's test faucet is busy. Try again in a minute.");
-      }
+      const owner = wallet ?? testWallet("business") ?? make();
+      setBusy(own ? `Getting ${own.name} ready.` : "Opening your business wallet.");
+      // Fees are paid in test XLM. A new wallet, or one with almost none, gets some for free.
+      await api("/api/gas", { wallet: owner.publicKey() });
       const { agent } = await api<{ agent: string }>("/api/watch");
-      setBusy("Creating the vault on Stellar.");
+      setBusy(own ? `Creating the vault. ${own.name} will ask you to sign.` : "Creating the vault on Stellar.");
       const salt = crypto.getRandomValues(new Uint8Array(32));
       await sendOp(owner, Operation.createCustomContract({
         address: new Address(owner.publicKey()), wasmHash: Buffer.from(deployment.wasmSha256, "hex"), salt: Buffer.from(salt),

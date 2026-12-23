@@ -64,11 +64,19 @@ export async function ledgerTime(): Promise<number> {
 export const MAX_FEE = 20_000_000;
 
 type Op = xdr.Operation;
+/** Anything that can sign: a key held here, or a wallet the person connected, which signs in its own window. */
+export type Signer = Keypair | { publicKey(): string; signTx(tx: Transaction): Promise<Transaction> };
+/** Sign `tx` with `signer`, and return the signed transaction (a wallet hands back a new one). */
+export async function signWith(signer: Signer, tx: Transaction): Promise<Transaction> {
+  if ("signTx" in signer) return signer.signTx(tx);
+  tx.sign(signer);
+  return tx;
+}
 /**
  * Simulate, sign and send one contract operation. A refusal by the contract becomes `Refused`.
  * Two requests can race for the same account's sequence number, so that one case is retried.
  */
-export async function sendOp(signer: Keypair, op: Op, maxFee = MAX_FEE): Promise<{ hash: string; value: unknown }> {
+export async function sendOp(signer: Signer, op: Op, maxFee = MAX_FEE): Promise<{ hash: string; value: unknown }> {
   for (let attempt = 1; ; attempt++) {
     const tx = new TransactionBuilder(await soroban.getAccount(signer.publicKey()), { fee: "200000", networkPassphrase: PASSPHRASE }).addOperation(op).setTimeout(90).build();
     const sim = await soroban.simulateTransaction(tx);
@@ -78,8 +86,7 @@ export async function sendOp(signer: Keypair, op: Op, maxFee = MAX_FEE): Promise
       throw new Error("Stellar could not run this: " + sim.error.slice(0, 200));
     }
     if (Number(sim.minResourceFee) > maxFee) throw new Error(`This would cost ${(Number(sim.minResourceFee) / 1e7).toFixed(1)} XLM in fees, which is far too much, so it wasn't sent.`);
-    const ready = rpc.assembleTransaction(tx, sim).build();
-    ready.sign(signer);
+    const ready = await signWith(signer, rpc.assembleTransaction(tx, sim).build());
     const sent = await soroban.sendTransaction(ready);
     if (sent.status === "TRY_AGAIN_LATER" || (sent.status === "ERROR" && sent.errorResult?.result.type === "txBadSeq")) {
       if (attempt >= 4) throw new Error("Stellar is busy. Try again in a moment.");
@@ -123,7 +130,7 @@ export async function submit(tx: Transaction): Promise<string> {
   throw new Error(done.status === "FAILED" ? "Stellar could not carry out the transaction." : "Stellar is taking a long time to confirm. Try again in a moment.");
 }
 
-export const call = (signer: Keypair, contract: string, fn: string, args: xdr.ScVal[] = []) =>
+export const call = (signer: Signer, contract: string, fn: string, args: xdr.ScVal[] = []) =>
   sendOp(signer, Operation.invokeContractFunction({ contract, function: fn, args }));
 
 /** Run a read-only function without sending anything. */

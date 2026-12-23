@@ -54,7 +54,7 @@ export function WorkerView({ vault, worker }: { vault: string; worker: string })
       <h1>{me.waiting > 0n ? `$${dollars(me.waiting)} is waiting for you.` : ready ? "You're ready to be paid." : "One tap before you can be paid."}</h1>
       <p className="lead">{me.waiting > 0n ? "It was set aside because your wallet couldn't receive it on payday. Nobody else can take it, including the business." : `$${dollars(me.pay)} is due on ${day(data.vault.nextPayday)}.`}</p>
       {!ready && (mine ? <button className="go" onClick={() => void approve()} disabled={Boolean(busy)}>{busy ? "Approving…" : "Let my wallet receive dollars"}</button>
-        : <p className="card">Open this link in the browser where you made your wallet, {short(worker)}. It needs to say yes before dollars can arrive. <Link href="/app/wallet">Go to my wallet</Link></p>)}
+        : <p className="card">Open this link in the browser where you made your wallet, {short(worker)}, or connect that wallet here. It needs to say yes before dollars can arrive. <Link href="/app/wallet">Go to my wallet</Link></p>)}
       {ready && me.waiting > 0n && <button className="go" onClick={() => void collect()} disabled={Boolean(busy)}>{busy ? "Collecting…" : `Collect $${dollars(me.waiting)}`}</button>}
       {note && <p className="good" role="status">{note.text} {note.hash && <a href={txUrl(note.hash)} target="_blank" rel="noreferrer">See it</a>}</p>}
       {error && <p className="oops" role="alert">{error}</p>}
