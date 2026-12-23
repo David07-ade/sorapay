@@ -7,6 +7,7 @@ import deployment from "@/deployment.json";
 import { api, remember, short } from "@/lib/client.ts";
 import { USDC_CONTRACT, arg, contractAddress, dollars, parseDollars, sendOp } from "@/lib/chain.ts";
 import { FREE_PAYDAYS } from "@/lib/plan.ts";
+import { type Draft, fitTestMoney } from "@/lib/helper.ts";
 import { Dashboard } from "./dashboard.tsx";
 import { testWallet, useWallet } from "./wallet.tsx";
 
@@ -49,6 +50,37 @@ function Setup() {
   const forget = (id: string) => setMine(remember("vaults", mine.filter((v) => v !== id)) ?? []);
   const edit = (id: number, change: Partial<Row>) => { setError(""); setRows((all) => all.map((r) => (r.id === id ? { ...r, ...change } : r))); };
   const total = rows.reduce((s, r) => s + (parseDollars(r.pay) ?? 0n), 0n);
+  const [said, setSaid] = useState("");
+  const [drafting, setDrafting] = useState(false);
+  const [heard, setHeard] = useState<string[] | null>(null);
+  const [helpError, setHelpError] = useState("");
+  const missing = rows.filter((r) => !r.address.trim()).length;
+
+  /** Ask the AI to fill in the form from a sentence. It only fills fields: the owner still checks and signs. */
+  const draft = async () => {
+    setDrafting(true);
+    setHelpError("");
+    setHeard(null);
+    try {
+      const d = new Date(), now = `${field(d.getTime())}, ${d.toLocaleDateString("en-GB", { weekday: "long" })}`;
+      const { draft: got } = await api<{ draft: Draft }>("/api/assist", { kind: "draft", text: said, now });
+      if (!got.workers.length && !got.first && !got.every) throw new Error("The AI couldn't find a payroll in that. Try something like: pay Ada $40 every Friday.");
+      const told: string[] = [];
+      if (got.workers.length) {
+        const fit = fitTestMoney(got.workers, TEST_LIMIT);
+        setRows(fit.workers.map((w, i) => ({ id: i + 1, name: w.name, address: w.address, pay: w.pay || "0.05" })));
+        told.push(`${got.workers.length === 1 ? "1 person" : `${got.workers.length} people`}: ${fit.workers.map((w) => `${w.name} $${w.pay || "0.05"}`).join(", ")}.`);
+        if (fit.by > 1) told.push(`This is test money, so every amount was divided by ${fit.by.toLocaleString("en")}: ${got.workers[0].name}'s $${got.workers[0].pay} became $${fit.workers[0].pay}.`);
+        if (got.workers.some((w) => !w.pay)) told.push("Someone's pay wasn't given, so it's set to $0.05. Change it below.");
+      }
+      if (got.every) { setEvery(got.every); told.push(`Paid ${EVERY.find(([, n]) => n === got.every)![0].toLowerCase()}.`); }
+      if (got.first && new Date(got.first).getTime() > Date.now() + 60_000) { setWhen(got.first); told.push(`First payday ${new Date(got.first).toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}.`); }
+      setTried(false);
+      setError("");
+      setHeard([...told, ...got.notes]);
+    } catch (e) { setHelpError((e as Error).message); }
+    setDrafting(false);
+  };
 
   const create = async () => {
     setTried(true);
@@ -98,6 +130,18 @@ function Setup() {
       )}
       <form className="setup" onSubmit={(e) => { e.preventDefault(); void create(); }} noValidate>
         <fieldset disabled={Boolean(busy)}>
+          <section className="panel helper">
+          <h2>Say it in your own words</h2>
+          <p>Describe your payroll and the AI fills in the form below. It can&rsquo;t create or pay anything: you check every field, then sign.</p>
+          <label className="said">Your payroll<textarea rows={3} maxLength={800} value={said} onChange={(e) => setSaid(e.target.value)} placeholder="Pay Ada $40 and Ben $35 every Friday, starting this week. Chi gets $50." /></label>
+          <div className="row"><button type="button" className="plain" disabled={drafting || !said.trim()} onClick={() => void draft()}>{drafting ? "Reading it…" : "Fill in the form"}</button>
+            {!said && <button type="button" className="small plain" onClick={() => setSaid("Pay Ada $40 and Ben $35 every Friday, starting this week. Chi gets $50.")}>Use the example</button>}</div>
+          {drafting && <p className="now" role="status"><span className="pulse" aria-hidden="true" />The AI is reading your payroll.</p>}
+          {helpError && <p className="oops" role="alert">{helpError}</p>}
+          {heard && <div className="heard" role="status"><p><b>Filled in by the AI. Check it below before you create it.</b></p><ul>{heard.map((h, i) => <li key={i}>{h}</li>)}</ul>
+            {missing > 0 && <><p>{missing === rows.length ? "Nobody has a wallet address yet." : `${missing} still need a wallet address.`} Ask them for theirs, or try it with pretend ones.</p>
+              <button type="button" className="small plain" onClick={() => setRows((all) => all.map((r) => (r.address.trim() ? r : { ...r, address: Keypair.random().publicKey() })))}>Give {missing === 1 ? "them a pretend wallet" : `all ${missing} pretend wallets`}</button></>}</div>}
+          </section>
           <section className="panel">
           <h2>When is payday?</h2>
           <div className="when">

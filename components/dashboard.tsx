@@ -68,6 +68,7 @@ export function Dashboard({ id }: { id: string }) {
   const byTest = !isOwner && own && testWallet("business")?.publicKey() === v.owner;
   const todo = actions.find((a) => !["ask", "wait", "paused"].includes(a.kind)), waiting = actions.find((a) => a.kind === "wait"), asks = actions.filter((a) => a.kind === "ask");
   const ready = v.workers.filter((w) => w.ready).length;
+  const stuck = v.workers.filter((w) => wallets[w.address] !== "ready");
 
   return (
     <>
@@ -86,6 +87,7 @@ export function Dashboard({ id }: { id: string }) {
         </div>
         <button className="go" onClick={() => void runAgent()} disabled={Boolean(busy) || v.paused && !todo}>{busy === "The agent is working." ? "Working…" : "Run the agent now"}</button>
       </section>
+      {stuck.length > 0 && <Explain key={stuck.map((w) => w.address).join()} {...{ id, stuck: stuck.map((w) => w.address), names, link, payday: day(v.nextPayday), name }} />}
       {busy && <p className="now" role="status"><span className="pulse" aria-hidden="true" />{busy}</p>}
       {error && <p className="oops" role="alert">{error}</p>}
       {log.length > 0 && <section className="log panel"><h2>What has happened</h2><ol>{log.map((l, i) => <li key={i} className={l.bad ? "bad" : ""}>{l.text}{l.href && <> <a href={l.href} target="_blank" rel="noreferrer">See it</a></>}</li>)}</ol></section>}
@@ -167,6 +169,42 @@ function Owner({ v, owner, busy, work, say, names, setNames }: {
         <button className="small plain" disabled={Boolean(busy)} onClick={() => void work(v.paused ? "Turning the agent back on." : "Pausing the agent.", async () => say(v.paused ? "The agent is back on." : "The agent is paused.", (await call(owner, v.id, "set_paused", [arg.flag(!v.paused)])).hash))}>{v.paused ? "Turn the agent back on" : "Pause the agent"}</button>
         <button className="small plain danger" disabled={Boolean(busy)} onClick={() => { if (confirm("Close this payroll? The agent stops, spare money comes back to you, and it leaves your list. Pay workers are already owed stays for them.")) void close(); }}>Close payroll</button>
       </div>
+    </section>
+  );
+}
+
+type Explained = { summary: string; byAi: boolean; messages: Record<string, string> };
+/**
+ * Someone can't be paid yet: the AI says why in plain words and writes each of them a message with their
+ * link, ready to paste into WhatsApp or email. It only writes words; the owner decides what to send.
+ */
+function Explain({ id, stuck, names, link, payday, name }: { id: string; stuck: string[]; names: Record<string, string>; link: string; payday: string; name: (a: string) => string }) {
+  const [got, setGot] = useState<Explained | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState("");
+  const ask = async () => {
+    setAsking(true);
+    setError("");
+    try { setGot((await api<{ explained: Explained | null }>("/api/assist", { kind: "explain", vault: id, names, payday })).explained); }
+    catch (e) { setError((e as Error).message); }
+    setAsking(false);
+  };
+  const who = stuck.map(name);
+  return (
+    <section className="panel explain">
+      <h2>{who.length === 1 ? `${who[0]} can't be paid yet` : `${who.length} people can't be paid yet`}</h2>
+      {!got && <><p>Their wallet hasn&rsquo;t said yes to dollars. Ask the AI what that means and what to send them.</p>
+        <button type="button" className="plain" disabled={asking} onClick={() => void ask()}>{asking ? "Thinking…" : "Explain it to me"}</button></>}
+      {asking && <p className="now" role="status"><span className="pulse" aria-hidden="true" />The AI is looking at this payroll.</p>}
+      {error && <p className="oops" role="alert">{error}</p>}
+      {got && <>
+        <p className="said-by">{got.byAi ? "Written by the AI from this payroll's real state." : "The AI is busy, so here is the standard explanation."}</p>
+        <p className="summary">{got.summary}</p>
+        <ul className="messages">{stuck.map((a) => {
+          const text = (got.messages[a] ?? "").replaceAll("{link}", `${link}/w/${id}/${a}`);
+          return text && <li key={a}><h3>Message for {name(a)}</h3><p>{text}</p><Copy text={text} label="Copy message" /></li>;
+        })}</ul>
+      </>}
     </section>
   );
 }

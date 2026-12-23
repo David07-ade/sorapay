@@ -86,7 +86,11 @@ Its fingerprint check compares, in your own browser, the program running on Stel
 - **[`lib/plan.ts`](lib/plan.ts)** is the agent's judgement: an ordinary function from the state of a vault to what should happen next. It isn't
   an AI, so the same vault always gets the same answer.
 - **[`lib/cctp.ts`](lib/cctp.ts)** builds each transfer and checks every field again before it is signed.
-- **[`lib/trick.ts`](lib/trick.ts)** is where the AI is: a deliberately gullible model with the agent's real key, which visitors try to talk into stealing.
+- **[`lib/assist.ts`](lib/assist.ts)** is the AI helper. It reads a payroll from a sentence ("pay Ada $40 and Ben $35 every Friday")
+  into the form, and explains in plain words why someone can't be paid, with a message for them that carries their link. It only
+  writes words: [`lib/helper.ts`](lib/helper.ts) checks every answer (a wallet address is kept only if the owner typed it), and the
+  owner still checks and signs.
+- **[`lib/trick.ts`](lib/trick.ts)** is the other AI: a deliberately gullible model with the agent's real key, which visitors try to talk into stealing.
 - There is no database. The blockchain is the record. The agent's list of vaults is kept on its own Stellar account.
 
 ### Decisions worth knowing

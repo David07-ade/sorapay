@@ -4,7 +4,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { Refused, arg, call, dollars, parseDollars, type VaultState } from "./chain.ts";
 import type { Keypair } from "@stellar/stellar-sdk";
 
-const MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-latest"];
+export const MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-latest"];
 type Part = { text?: string; thoughtSignature?: string; functionCall?: { name: string; args?: Record<string, unknown>; id?: string }; functionResponse?: unknown };
 type Turn = { role: "user" | "model"; parts: Part[] };
 

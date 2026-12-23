@@ -35,10 +35,11 @@ export default function Docs() {
 
         <section id="pay"><h2>Pay your team</h2>
           <ol>
-            <li>Open <Link href="/app/payroll">Payroll</Link> and choose the first payday, then how often: every day, week, two weeks or 30 days.</li>
+            <li>Open <Link href="/app/payroll">Payroll</Link>. Either describe it in your own words, like <i>pay Ada $40 and Ben $35 every Friday</i>, and press <b>Fill in the form</b>, or fill it in yourself. The AI only fills in fields; you check them.</li>
+            <li>Choose the first payday, then how often: every day, week, two weeks or 30 days.</li>
             <li>Add each worker&rsquo;s name, wallet address and pay. If you don&rsquo;t have an address, use a pretend worker.</li>
             <li>Press <b>Create payroll</b>. This makes a vault on Stellar that only your wallet can change: your connected wallet, or this browser&rsquo;s business test wallet.</li>
-            <li>Send each worker their link from the payroll page. The page shows who is ready.</li>
+            <li>Send each worker their link from the payroll page. The page shows who is ready. If someone isn&rsquo;t, press <b>Explain it to me</b>: the AI says what&rsquo;s wrong in plain words and writes them a message with their link, ready to copy.</li>
             <li>Press <b>Run the agent now</b>, or leave it. The agent visits every payroll once a day at 08:00 UTC.</li>
           </ol>
           <p>Finished with one? Open it and press <b>Close payroll</b>. The agent stops and money nobody is owed comes back to your business wallet. Pay a worker is already owed stays in the vault for them. A contract can&rsquo;t be erased from a blockchain, so the vault itself remains, paused.</p>
