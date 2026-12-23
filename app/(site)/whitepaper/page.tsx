@@ -31,7 +31,8 @@ export default function Whitepaper() {
         <section id="power"><h2>3. An agent with almost no power</h2>
           <p>We assume the agent will be fooled one day, and design so that it doesn&rsquo;t matter. The contract knows two keys. The owner&rsquo;s key decides who works here and what they earn. The agent&rsquo;s key adds the right to call two functions: <code>rehearse(worker)</code> and <code>pay(worker)</code>.</p>
           <p>Neither takes an amount. Neither accepts anyone who isn&rsquo;t already on the owner&rsquo;s list. So there is no message, true or false, that turns the agent&rsquo;s key into a way to move the vault&rsquo;s money somewhere new. The agent&rsquo;s everyday decisions are made by an ordinary function and not an AI, but the guarantee doesn&rsquo;t depend on that.</p>
-          <p>We test this in public. On <Link href="/app/trick">Trick the agent</Link>, an AI told to believe everything holds the same key, and visitors try to talk it into stealing.</p></section>
+          <p>We test this in public. On <Link href="/app/trick">Trick the agent</Link>, an AI told to believe everything holds the same key, and visitors try to talk it into stealing.</p>
+          <p>Where an AI does help, it writes and never signs. On the payroll page it reads a payroll from one sentence into the form, and when someone can&rsquo;t be paid it explains why and writes them a message with their link. Its answers are checked before anyone sees them (a wallet address is kept only if the owner typed it), and the owner still checks every field and signs with their own key.</p></section>
 
         <section id="contract"><h2>4. How the contract keeps count</h2>
           <p>Paydays are numbered from the first one. With first payday <i>f</i> and interval <i>i</i>, the number that have passed at time <i>t</i> is:</p>

@@ -13,6 +13,11 @@ test("a draft keeps real amounts, a real date and a known schedule", () => {
   assert.deepEqual(d.notes, ["Chi's pay wasn't given."]);
 });
 
+test("notes the form already covers are dropped, useful ones are kept", () => {
+  const noisy = ["Chi's payday schedule was not given separately", "No Stellar addresses were provided.", "Chi's payment schedule is not specified.", "Every 3 weeks isn't offered, so it's every 2 weeks."];
+  assert.deepEqual(cleanDraft({ workers: [], notes: noisy }, "").notes, ["Every 3 weeks isn't offered, so it's every 2 weeks."]);
+});
+
 test("a wallet address is kept only if the owner typed it", () => {
   const d = cleanDraft({ workers: [{ name: "Ada", pay: "1", address: typedKey }, { name: "Ben", pay: "1", address: madeUp }], first: "", every: "", notes: [] }, `pay Ada at ${typedKey} and Ben`);
   assert.equal(d.workers[0].address, typedKey);

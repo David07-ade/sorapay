@@ -210,3 +210,8 @@ button.chip { font-family: inherit; color: var(--ink); cursor: pointer; }
 .messages { display: grid; gap: 12px; padding: 0; margin: 0; list-style: none; justify-self: stretch; }
 .messages li { display: grid; gap: 8px; justify-items: start; padding: 14px 16px; background: var(--wash); border-radius: 12px; }
 .messages h3 { margin: 0; font-size: 0.95rem; } .messages p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; max-width: 62ch; }
+
+/* the three ideas at the top of For the judges */
+.ideas { list-style: none; padding: 0; margin: 8px 0 40px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.ideas li { display: grid; gap: 8px; align-content: start; padding: 22px; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--sun); border-radius: var(--round); }
+.ideas h2 { margin: 0; font-size: 1.25rem; } .ideas p { margin: 0; color: var(--ink-2); }

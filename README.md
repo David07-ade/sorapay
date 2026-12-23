@@ -3,6 +3,16 @@
 **Payroll that rehearses payday.** SoraPay checks that every worker's wallet can be paid days before payday, brings the
 money over from another blockchain, and pays everyone on time. Its agent runs payroll but can never take the money.
 
+Three ideas, each one you can try:
+
+1. **It rehearses payday.** Five days before payday, every worker gets one real cent. A wallet that can't receive dollars is
+   found with days to spare, not by the person who didn't get paid. [Run a live payday](https://sorapay.vercel.app/app/payday)
+2. **Its agent can't steal.** The agent's key can only say "it's payday": the owner's key decides who is paid and how much, in
+   the contract. We gave a gullible AI that key; [try to talk it into robbing the vault](https://sorapay.vercel.app/app/trick).
+3. **Its AI writes, but never signs.** Describe a payroll in one sentence and the AI fills in the form; when someone can't be
+   paid, it explains why and writes them a message with their link. The owner checks it and signs with their own wallet
+   (Varial, xBull, Lobstr, Albedo) or a one-tap test wallet. [Set up a payroll](https://sorapay.vercel.app/app/payroll)
+
 Built for Stellar Hacks: Full Orbit. It runs on Stellar testnet and Arc Testnet, with pretend money.
 
 ## Who it is for
@@ -104,14 +114,16 @@ Its fingerprint check compares, in your own browser, the program running on Stel
 ## What is finished and what isn't
 
 Finished and running live: the contract, the rehearsal, one-tap approval, Arc to Stellar transfers, set-aside pay, the business
-dashboard, the daily agent run, and the public attack page.
+dashboard, the daily agent run, the public attack page, connecting your own wallet, and the AI helper.
 
 Not finished, or limited on purpose:
 
 - **Testnet only, and the contract hasn't been audited.**
 - The money on Arc belongs to one shared demo account, limited to $0.50 per transfer. In a real product each business would fund
   its own.
-- Wallets can be a one-tap test wallet kept in the browser, or your own Stellar wallet (Varial, formerly Freighter, xBull, Lobstr, Albedo and others) connected through [Stellar Wallets Kit](https://stellarwalletskit.dev). A connected wallet signs everything itself; SoraPay never sees its keys.
+- A test wallet lives only in the browser that made it. Your own wallet (Varial, formerly Freighter, xBull, Lobstr, Albedo and
+  others, through [Stellar Wallets Kit](https://stellarwalletskit.dev)) must be set to Testnet.
+- The AI helper can misread a sentence. That's why it only fills in the form, and why its answers are checked before you see them.
 - The shared test money covers a vault's first five paydays, so a daily payroll can't use it all up. After that, send the vault test USDC.
 - Worker names are saved only in the business's own browser.
 - The agent checks vaults by itself once a day. "Run the agent now" does it on demand.

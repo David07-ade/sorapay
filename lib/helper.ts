@@ -10,6 +10,7 @@ export type Draft = { workers: DraftWorker[]; first: string | null; every: 1 | 7
 const EVERY: Record<string, 1 | 7 | 14 | 30> = { day: 1, daily: 1, week: 7, weekly: 7, "two weeks": 14, fortnight: 14, "30 days": 30, month: 30, monthly: 30 };
 const line = (s: unknown, max: number) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const list = (x: unknown) => (Array.isArray(x) ? x : []);
+const NOISE = /address|wallet|stellar|separately|(schedule|payday|frequency)\b.*\b(not|wasn't|isn't)\b.*\b(given|specified|stated|provided)/i;
 
 /**
  * Keep only what is safe and makes sense: real amounts, a real date, at most 20 people, and a wallet
@@ -17,7 +18,8 @@ const list = (x: unknown) => (Array.isArray(x) ? x : []);
  */
 export function cleanDraft(raw: unknown, typed: string): Draft {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const notes = list(r.notes).map((n) => line(n, 160)).filter(Boolean).slice(0, 3);
+  // The form already handles missing addresses, and everyone shares one schedule, so notes about either only confuse.
+  const notes = list(r.notes).map((n) => line(n, 160)).filter((n) => n && !NOISE.test(n)).slice(0, 3);
   const workers: DraftWorker[] = [];
   for (const w of list(r.workers).slice(0, 20)) {
     const o = (w && typeof w === "object" ? w : {}) as Record<string, unknown>;
